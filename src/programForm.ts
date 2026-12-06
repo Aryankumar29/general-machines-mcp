@@ -1,4 +1,4 @@
-import type { BuildingProgram } from "../engine/designs/designTypes";
+import type { BuildingProgram, BuildingUse } from "../engine/designs/designTypes";
 import type { GreenBuildingTier } from "../engine/rules/far";
 import type { ProgramFormState } from "./state";
 
@@ -42,6 +42,13 @@ export function toBuildingProgram(form: ProgramFormState): BuildingProgram {
   };
 }
 
+const USE_OPTIONS: { value: BuildingUse; label: string }[] = [
+  { value: "condo", label: "Condo" },
+  { value: "office", label: "Office" },
+  { value: "retail", label: "Retail" },
+  { value: "hotel", label: "Hotel" },
+];
+
 export function programFormHtml(form: ProgramFormState): string {
   const greenTierOptions: { value: string; label: string }[] = [
     { value: "", label: "None" },
@@ -52,100 +59,126 @@ export function programFormHtml(form: ProgramFormState): string {
   ];
 
   return `
-    <div class="field-group">
-      <label>Building type
-        <select data-field="use">
-          <option value="condo" ${form.use === "condo" ? "selected" : ""}>Condo</option>
-          <option value="office" ${form.use === "office" ? "selected" : ""}>Office</option>
-          <option value="retail" ${form.use === "retail" ? "selected" : ""}>Retail</option>
-          <option value="hotel" ${form.use === "hotel" ? "selected" : ""}>Hotel</option>
-        </select>
-      </label>
+    <div class="field-group use-selector-group">
+      <div class="use-selector" role="group" aria-label="Building type">
+        ${USE_OPTIONS.map(
+          (o) =>
+            `<button type="button" class="use-option ${form.use === o.value ? "active" : ""}" data-use-option="${o.value}">${o.label}</button>`,
+        ).join("")}
+      </div>
+      <input type="hidden" data-field="use" value="${form.use}">
+    </div>
+
+    <div class="field-group essentials-group">
       ${
         form.use === "condo"
-          ? `<label>Units<input type="number" min="0" data-field="units" value="${form.units}"></label>`
+          ? `<label>Units<input type="number" min="0" data-field="units" value="${form.units}"></label>
+             <p class="field-hint">Roughly how many units this building will have.</p>`
           : ""
       }
       ${
         form.use === "hotel"
-          ? `<label>Rooms<input type="number" min="0" data-field="rooms" value="${form.rooms}"></label>`
+          ? `<label>Rooms<input type="number" min="0" data-field="rooms" value="${form.rooms}"></label>
+             <p class="field-hint">Roughly how many guest rooms this building will have.</p>`
           : ""
       }
-      <label class="checkbox"><input type="checkbox" data-field="usesResidential" ${form.usesResidential ? "checked" : ""}> Residential use (30% open-space rule applies; else 10%)</label>
-    </div>
-
-    <div class="field-group">
-      <h3>Target geometry</h3>
       <label>Target building height (m)<input type="number" min="0" step="0.5" data-field="buildingHeightM" value="${form.buildingHeightM}"></label>
-      <label>Declared GFA (m²)<input type="number" min="0" data-field="declaredGfaM2" value="${form.declaredGfaM2}"></label>
+      <p class="field-hint">e.g. 15&ndash;25m for a mid-rise.</p>
+
+      <label>Declared GFA (m&sup2;)<input type="number" min="0" data-field="declaredGfaM2" value="${form.declaredGfaM2}"></label>
+      <p class="field-hint">Total floor area you're aiming for, across all floors.</p>
     </div>
 
-    <div class="field-group">
-      <h3>Road &amp; transit</h3>
-      <label>Governing road width (m) — plan cl.20(8)-(11) gate<input type="number" min="0" step="0.5" data-field="roadWidthM" value="${form.roadWidthM}"></label>
-      <label class="checkbox"><input type="checkbox" data-field="nearTransit" ${form.nearTransit ? "checked" : ""}> Within 500m of a named transit station</label>
-      ${
-        form.nearTransit
-          ? `<label>Transit distance (m)<input type="number" min="0" data-field="transitDistanceM" value="${form.transitDistanceM}"></label>`
-          : ""
-      }
-    </div>
+    <details class="advanced-disclosure">
+      <summary>Advanced</summary>
+      <div class="advanced-content">
 
-    <div class="field-group">
-      <h3>Parking &amp; open space</h3>
-      <label>Provided parking spaces<input type="number" min="0" data-field="providedParkingSpaces" value="${form.providedParkingSpaces}"></label>
-      <label>Open space provided (m²)<input type="number" min="0" data-field="openSpaceM2" value="${form.openSpaceM2}"></label>
-      <label>...of which permeable (m²)<input type="number" min="0" data-field="permeableOpenSpaceM2" value="${form.permeableOpenSpaceM2}"></label>
-    </div>
+        <div class="advanced-field">
+          <label class="checkbox"><input type="checkbox" data-field="usesResidential" ${form.usesResidential ? "checked" : ""}> Residential use</label>
+          <p class="field-hint">Affects the open-space rule: 30% of GFA required if residential, 10% otherwise. Defaults by building type.</p>
+        </div>
 
-    <div class="field-group">
-      <h3>Room-level (MR39 ventilation / MR55 cl.22)</h3>
-      <label class="checkbox"><input type="checkbox" data-field="usesMechanicalVentilation" ${form.usesMechanicalVentilation ? "checked" : ""}> Mechanical ventilation (skips natural-opening ratio)</label>
-      <label>Typical room floor area (m²)<input type="number" min="0" step="0.1" data-field="typicalRoomFloorAreaM2" value="${form.typicalRoomFloorAreaM2}"></label>
-      ${
-        !form.usesMechanicalVentilation
-          ? `<label>Typical opening area (m²)<input type="number" min="0" step="0.1" data-field="typicalOpeningAreaM2" value="${form.typicalOpeningAreaM2}"></label>`
-          : ""
-      }
-    </div>
+        <div class="advanced-field">
+          <label>Road width for the minimum-road-width rule (m)<input type="number" min="0" step="0.5" data-field="roadWidthM" value="${form.roadWidthM}"></label>
+          <p class="field-hint">Defaults to your widest marked road frontage.</p>
+        </div>
 
-    <div class="field-group">
-      <h3>FAR bonus pathways (cl.51-57, +20% cap)</h3>
-      <p class="hint">The "public open space" pathway (cl.53) is intentionally never offered here — it is scoped to a use category none of these building types clearly satisfies.</p>
+        <div class="advanced-field">
+          <label class="checkbox"><input type="checkbox" data-field="nearTransit" ${form.nearTransit ? "checked" : ""}> Within 500m of a named transit station</label>
+          <p class="field-hint">Unlocks a road-width exemption (<span class="clause-ref">cl.20(8)-(11)</span>) and a FAR bonus (<span class="clause-ref">cl.54</span>).</p>
+          ${
+            form.nearTransit
+              ? `<label>Transit distance (m)<input type="number" min="0" data-field="transitDistanceM" value="${form.transitDistanceM}"></label>`
+              : ""
+          }
+        </div>
 
-      <label class="checkbox"><input type="checkbox" data-field="lowIncomeEnabled" ${form.lowIncomeEnabled ? "checked" : ""}> Low-income / existing-resident housing (cl.52)</label>
-      ${
-        form.lowIncomeEnabled
-          ? `<label>Designated area (m²)<input type="number" min="0" data-field="lowIncomeDesignatedAreaM2" value="${form.lowIncomeDesignatedAreaM2}"></label>`
-          : ""
-      }
+        <div class="advanced-field">
+          <label>Provided parking spaces<input type="number" min="0" data-field="providedParkingSpaces" value="${form.providedParkingSpaces}"></label>
+          <p class="field-hint">Defaults to what the parking rule requires for this building type and size.</p>
+        </div>
 
-      <label class="checkbox"><input type="checkbox" data-field="transitParkingEnabled" ${form.transitParkingEnabled ? "checked" : ""}> Transit-area parking (cl.54)</label>
-      ${
-        form.transitParkingEnabled
-          ? `<label>Additional spaces<input type="number" min="0" data-field="transitParkingAdditionalSpaces" value="${form.transitParkingAdditionalSpaces}"></label>
-             <label class="checkbox"><input type="checkbox" data-field="transitParkingWithinArea" ${form.transitParkingWithinArea ? "checked" : ""}> Within one of the 8 named transit areas</label>`
-          : ""
-      }
+        <div class="advanced-field">
+          <label>Open space provided (m&sup2;)<input type="number" min="0" data-field="openSpaceM2" value="${form.openSpaceM2}"></label>
+          <p class="field-hint">Defaults to about 10% of your declared GFA.</p>
+          <label>...of which permeable (m&sup2;)<input type="number" min="0" data-field="permeableOpenSpaceM2" value="${form.permeableOpenSpaceM2}"></label>
+          <p class="field-hint">Defaults to half of your open space.</p>
+        </div>
 
-      <label class="checkbox"><input type="checkbox" data-field="waterRetentionEnabled" ${form.waterRetentionEnabled ? "checked" : ""}> Water retention (cl.55)</label>
-      ${
-        form.waterRetentionEnabled
-          ? `<label>Retention volume (m³)<input type="number" min="0" data-field="waterRetentionM3" value="${form.waterRetentionM3}"></label>`
-          : ""
-      }
+        <div class="advanced-field">
+          <div class="advanced-field-label">Room-level ventilation</div>
+          <p class="field-hint">Defaults already pass the natural-ventilation rule &mdash; only adjust if you know a typical room's real dimensions.</p>
+          <label class="checkbox"><input type="checkbox" data-field="usesMechanicalVentilation" ${form.usesMechanicalVentilation ? "checked" : ""}> Mechanical ventilation (skips the natural-opening ratio)</label>
+          <label>Typical room floor area (m&sup2;)<input type="number" min="0" step="0.1" data-field="typicalRoomFloorAreaM2" value="${form.typicalRoomFloorAreaM2}"></label>
+          ${
+            !form.usesMechanicalVentilation
+              ? `<label>Typical opening area (m&sup2;)<input type="number" min="0" step="0.1" data-field="typicalOpeningAreaM2" value="${form.typicalOpeningAreaM2}"></label>`
+              : ""
+          }
+        </div>
 
-      <label>Green building certification (cl.56)
-        <select data-field="greenBuildingTier">
-          ${greenTierOptions
-            .map(
-              (o) =>
-                `<option value="${o.value}" ${String(form.greenBuildingTier ?? "") === o.value ? "selected" : ""}>${o.label}</option>`,
-            )
-            .join("")}
-        </select>
-      </label>
-    </div>
+        <details class="far-bonus-disclosure">
+          <summary>FAR bonus pathways</summary>
+          <div class="advanced-content">
+            <p class="field-hint">Optional &mdash; only if this project qualifies for one of these. The "public open space" pathway (<span class="clause-ref">cl.53</span>) is intentionally never offered here &mdash; it's scoped to a use category none of these building types clearly satisfies.</p>
+
+            <label class="checkbox"><input type="checkbox" data-field="lowIncomeEnabled" ${form.lowIncomeEnabled ? "checked" : ""}> Low-income / existing-resident housing (<span class="clause-ref">cl.52</span>)</label>
+            ${
+              form.lowIncomeEnabled
+                ? `<label>Designated area (m&sup2;)<input type="number" min="0" data-field="lowIncomeDesignatedAreaM2" value="${form.lowIncomeDesignatedAreaM2}"></label>`
+                : ""
+            }
+
+            <label class="checkbox"><input type="checkbox" data-field="transitParkingEnabled" ${form.transitParkingEnabled ? "checked" : ""}> Transit-area parking (<span class="clause-ref">cl.54</span>)</label>
+            ${
+              form.transitParkingEnabled
+                ? `<label>Additional spaces<input type="number" min="0" data-field="transitParkingAdditionalSpaces" value="${form.transitParkingAdditionalSpaces}"></label>
+                   <label class="checkbox"><input type="checkbox" data-field="transitParkingWithinArea" ${form.transitParkingWithinArea ? "checked" : ""}> Within one of the 8 named transit areas</label>`
+                : ""
+            }
+
+            <label class="checkbox"><input type="checkbox" data-field="waterRetentionEnabled" ${form.waterRetentionEnabled ? "checked" : ""}> Water retention (<span class="clause-ref">cl.55</span>)</label>
+            ${
+              form.waterRetentionEnabled
+                ? `<label>Retention volume (m&sup3;)<input type="number" min="0" data-field="waterRetentionM3" value="${form.waterRetentionM3}"></label>`
+                : ""
+            }
+
+            <label>Green building certification (<span class="clause-ref">cl.56</span>)
+              <select data-field="greenBuildingTier">
+                ${greenTierOptions
+                  .map(
+                    (o) =>
+                      `<option value="${o.value}" ${String(form.greenBuildingTier ?? "") === o.value ? "selected" : ""}>${o.label}</option>`,
+                  )
+                  .join("")}
+              </select>
+            </label>
+          </div>
+        </details>
+
+      </div>
+    </details>
   `;
 }
 

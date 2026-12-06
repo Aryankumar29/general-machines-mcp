@@ -15,6 +15,7 @@ import {
   toRoadEdgeInputs,
 } from "./roadEdgePanel";
 import { errorPanelHtml, ResultRenderer, resultPanelHtml } from "./resultRenderer";
+import { applySmartDefaults, isTouchableField, type TouchedField } from "./smartDefaults";
 import { defaultProgram, initialState, type AppState } from "./state";
 
 const appEl = document.querySelector<HTMLDivElement>("#app")!;
@@ -79,6 +80,33 @@ function scheduleRecompute(): void {
 
 function renderProgramForm(): void {
   programSectionEl.innerHTML = `<h3>Building program</h3>${programFormHtml(state.program)}`;
+  const details = programSectionEl.querySelector<HTMLDetailsElement>(".advanced-disclosure");
+  if (details) details.open = state.advancedExpanded;
+}
+
+/** Pushes any currently-untouched computed field's value into its own input,
+ * without re-rendering the section — so typing in one field (e.g. GFA) can
+ * live-update another's default (e.g. open space) without stealing focus or
+ * resetting scroll/disclosure state. */
+function updateComputedFieldDisplays(): void {
+  const touched = state.touchedAdvancedFields;
+  function setIfUntouched(field: TouchedField, value: number | boolean): void {
+    if (touched.has(field)) return;
+    const el = programSectionEl.querySelector<HTMLInputElement>(`[data-field="${field}"]`);
+    if (!el) return;
+    if (el.type === "checkbox") el.checked = Boolean(value);
+    else el.value = String(value);
+  }
+  setIfUntouched("usesResidential", state.program.usesResidential);
+  setIfUntouched("roadWidthM", state.program.roadWidthM);
+  setIfUntouched("providedParkingSpaces", state.program.providedParkingSpaces);
+  setIfUntouched("openSpaceM2", state.program.openSpaceM2);
+  setIfUntouched("permeableOpenSpaceM2", state.program.permeableOpenSpaceM2);
+}
+
+function syncSmartDefaults(): void {
+  state.program = applySmartDefaults(state.program, state.roadEdges, state.touchedAdvancedFields);
+  updateComputedFieldDisplays();
 }
 
 function renderRoadEdges(): void {
@@ -86,12 +114,21 @@ function renderRoadEdges(): void {
     roadEdgesSectionEl.innerHTML = "";
     return;
   }
-  roadEdgesSectionEl.innerHTML = `<h3>Road-facing edges</h3>${roadEdgePanelHtml(state.plotRingLngLat, state.roadEdges)}`;
+  roadEdgesSectionEl.innerHTML = `
+    <h3>Road-facing edges</h3>
+    <p class="field-hint road-intro-hint">Mark every edge that borders a street, and enter that road's width (check Google Maps if unsure).</p>
+    ${roadEdgePanelHtml(state.plotRingLngLat, state.roadEdges)}`;
 }
 
 function onRingChange(ring: Ring | null): void {
   state.plotRingLngLat = ring;
-  state.roadEdges = ring ? realignRoadEdges(ring, state.roadEdges) : [];
+  if (ring) {
+    state.roadEdges = realignRoadEdges(ring, state.roadEdges);
+  } else {
+    state.roadEdges = [];
+    state.touchedAdvancedFields = new Set();
+  }
+  syncSmartDefaults();
   renderRoadEdges();
   scheduleRecompute();
 }
@@ -175,7 +212,9 @@ map.on("load", () => {
       // drawing.ts's listener, which set state.plotRingLngLat and reset
       // state.roadEdges to defaults — now overlay this preset's actual values.
       state.roadEdges = preset.roadEdges;
+      state.touchedAdvancedFields = new Set();
       state.program = { ...defaultProgram(), ...preset.program };
+      syncSmartDefaults();
       renderRoadEdges();
       renderProgramForm();
       scheduleRecompute();
@@ -202,8 +241,37 @@ map.on("load", () => {
     if (!target.hasAttribute("data-edge-field")) return;
     state.roadEdges = applyRoadEdgeInputChange(state.roadEdges, target);
     if (target.getAttribute("data-edge-field") === "isRoadFacing") renderRoadEdges();
+    syncSmartDefaults();
     scheduleRecompute();
   });
+
+  // Clicking a building-type segmented button writes its value into the hidden
+  // [data-field="use"] input and dispatches a bubbling "change" so the existing
+  // delegated program-section listener below handles it exactly like any other
+  // field change (re-render, smart defaults, recompute).
+  programSectionEl.addEventListener("click", (e) => {
+    const btn = (e.target as HTMLElement).closest<HTMLButtonElement>(".use-option");
+    if (!btn) return;
+    const value = btn.getAttribute("data-use-option");
+    const hidden = programSectionEl.querySelector<HTMLInputElement>('[data-field="use"]');
+    if (!hidden || !value || hidden.value === value) return;
+    hidden.value = value;
+    hidden.dispatchEvent(new Event("change", { bubbles: true }));
+  });
+
+  // "toggle" doesn't bubble, but a capture-phase listener still sees it on its
+  // way down to the <details> element, so this persists open/closed state
+  // across the full re-renders renderProgramForm() does on other changes.
+  programSectionEl.addEventListener(
+    "toggle",
+    (e) => {
+      const details = e.target as HTMLElement;
+      if (details.matches(".advanced-disclosure")) {
+        state.advancedExpanded = (details as HTMLDetailsElement).open;
+      }
+    },
+    true,
+  );
 
   // Fields whose markup conditionally shows/hides OTHER fields (e.g. picking "hotel"
   // reveals a Rooms input) need a full form re-render on change; every other field
@@ -217,13 +285,22 @@ map.on("load", () => {
     '[data-field="usesMechanicalVentilation"]',
   ].join(", ");
 
-  programSectionEl.addEventListener("input", () => {
+  function markTouchedIfComputedField(target: HTMLElement): void {
+    const field = target.getAttribute("data-field");
+    if (isTouchableField(field)) state.touchedAdvancedFields.add(field);
+  }
+
+  programSectionEl.addEventListener("input", (e) => {
+    markTouchedIfComputedField(e.target as HTMLElement);
     state.program = readProgramFormFromDom(programSectionEl, state.program);
+    syncSmartDefaults();
     scheduleRecompute();
   });
   programSectionEl.addEventListener("change", (e) => {
     const target = e.target as HTMLElement;
+    markTouchedIfComputedField(target);
     state.program = readProgramFormFromDom(programSectionEl, state.program);
+    syncSmartDefaults();
     if (target.matches(fieldsRequiringRerender)) renderProgramForm();
     scheduleRecompute();
   });

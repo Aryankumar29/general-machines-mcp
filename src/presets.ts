@@ -124,15 +124,14 @@ export const PRESETS: Preset[] = [
       { isRoadFacing: false, roadWidthM: 6 }, // left (upper arm)
       { isRoadFacing: false, roadWidthM: 6 }, // left (lower arm)
     ],
+    // roadWidthM/providedParkingSpaces/openSpaceM2/permeableOpenSpaceM2 are left
+    // unset so main.ts's smart defaults (src/smartDefaults.ts) compute them from
+    // use/units/declaredGfaM2/roadEdges, the same as a hand-drawn plot would get.
     program: {
       use: "condo",
       units: 40,
       buildingHeightM: 18,
       declaredGfaM2: 2500,
-      roadWidthM: 12,
-      providedParkingSpaces: 40,
-      openSpaceM2: 150,
-      permeableOpenSpaceM2: 80,
     },
     centerLngLat: centerOf(L_SHAPE_LOCAL, L_SHAPE_OFFSET),
   },
@@ -150,10 +149,6 @@ export const PRESETS: Preset[] = [
       use: "office",
       buildingHeightM: 15,
       declaredGfaM2: 1200,
-      roadWidthM: 16,
-      providedParkingSpaces: 20,
-      openSpaceM2: 80,
-      permeableOpenSpaceM2: 40,
     },
     centerLngLat: centerOf(CORNER_LOCAL, CORNER_OFFSET),
   },
@@ -173,10 +168,6 @@ export const PRESETS: Preset[] = [
       units: 100,
       buildingHeightM: 48,
       declaredGfaM2: 4000,
-      roadWidthM: 6,
-      providedParkingSpaces: 100,
-      openSpaceM2: 300,
-      permeableOpenSpaceM2: 150,
     },
     centerLngLat: centerOf(HEIGHT_BLOCKED_LOCAL, HEIGHT_BLOCKED_OFFSET),
   },
@@ -195,10 +186,6 @@ export const PRESETS: Preset[] = [
       use: "office",
       buildingHeightM: 15,
       declaredGfaM2: 900,
-      roadWidthM: 10,
-      providedParkingSpaces: 15,
-      openSpaceM2: 60,
-      permeableOpenSpaceM2: 30,
     },
     centerLngLat: centerOf(BASELINE_LOCAL, BASELINE_OFFSET),
   },

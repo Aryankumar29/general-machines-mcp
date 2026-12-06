@@ -55,6 +55,10 @@ export class ResultRenderer {
   ensureLayers(): void {
     const map = this.map;
 
+    // Legal envelope: translucent steel/blueprint blue fill + a crisp blue
+    // outline per terrace — the one semantic color for "what's legally
+    // allowed", distinct from the putty of the concept massing and the quiet
+    // gray of the basemap's own context buildings.
     map.addSource(ENVELOPE_SOURCE, { type: "geojson", data: EMPTY_FC });
     map.addLayer({
       id: ENVELOPE_FILL_LAYER,
@@ -63,18 +67,24 @@ export class ResultRenderer {
       paint: {
         "fill-extrusion-base": ["get", "base"],
         "fill-extrusion-height": ["get", "top"],
-        "fill-extrusion-color": "hsl(210, 85%, 55%)",
-        "fill-extrusion-opacity": 0.16,
+        "fill-extrusion-color": "#2b5f8a",
+        "fill-extrusion-opacity": 0.22,
+        "fill-extrusion-vertical-gradient": true,
       },
     });
     map.addLayer({
       id: ENVELOPE_LINE_LAYER,
       type: "line",
       source: ENVELOPE_SOURCE,
-      paint: { "line-color": "hsl(210, 85%, 45%)", "line-width": 1.5, "line-opacity": 0.8 },
+      paint: { "line-color": "#1f4868", "line-width": 1.5, "line-opacity": 0.9 },
     });
 
-    const designColors = ["hsl(30, 10%, 72%)", "hsl(210, 10%, 72%)"];
+    // Concept massing: warm putty/sand, solid, with vertical-gradient shading
+    // so each terraced block reads as a real massing study, not a flat tint.
+    // Only one of the two alternative designs is ever visible at once (see
+    // renderResult's activeDesignIndex toggle below) so both share one color
+    // — they're alternative massings of the same concept, not two things
+    // meant to be told apart by color simultaneously.
     DESIGN_SOURCE_IDS.forEach((sourceId, i) => {
       map.addSource(sourceId, { type: "geojson", data: EMPTY_FC });
       map.addLayer({
@@ -84,15 +94,16 @@ export class ResultRenderer {
         paint: {
           "fill-extrusion-base": ["get", "base"],
           "fill-extrusion-height": ["get", "top"],
-          "fill-extrusion-color": designColors[i],
+          "fill-extrusion-color": "#c9b79c",
           "fill-extrusion-opacity": 0.95,
+          "fill-extrusion-vertical-gradient": true,
         },
       });
       map.addLayer({
         id: DESIGN_LINE_LAYER_IDS[i],
         type: "line",
         source: sourceId,
-        paint: { "line-color": "#333333", "line-width": 1, "line-opacity": 0.5 },
+        paint: { "line-color": "#1c2230", "line-width": 1, "line-opacity": 0.45 },
       });
     });
   }

@@ -1,38 +1,42 @@
 :root {
-  --color-bg: #eef0f3;
-  --color-panel-bg: #ffffff;
-  --color-card-bg: #fbfbfc;
-  --color-border: #d7dbe1;
-  --color-border-strong: #b9c0cb;
-  --color-text: #1b2230;
-  --color-text-muted: #5a6373;
-  --color-text-faint: #8891a0;
+  /* Drafting-paper surface + ink — architectural site-plan vernacular, not a
+     consumer map app or generic SaaS gray. */
+  --color-bg: #f3f4f1;
+  --color-panel-bg: #fcfcfb;
+  --color-card-bg: #f6f6f3;
+  --color-border: #dcddd6;
+  --color-border-strong: #bcbeb4;
+  --color-text: #1c2230;
+  --color-text-muted: #565f70;
+  --color-text-faint: #868d99;
 
-  --color-accent: #ff6a00;
-  --color-accent-dark: #a84800;
-  --color-accent-bg: #fff3ea;
-  --color-accent-border: #ffb27a;
+  /* Rust/brick accent — the drawing tool's own color, reused for buttons and
+     active states. Distinct from Anthropic's #d97757. */
+  --color-accent: #c1542c;
+  --color-accent-dark: #8f3d1f;
+  --color-accent-bg: #f7e8e0;
+  --color-accent-border: #dda488;
 
-  --color-pass: #1e7a3d;
-  --color-pass-bg: #e9f6ee;
-  --color-pass-border: #a9dcbb;
-  --color-fail: #b3261e;
-  --color-fail-bg: #fdecea;
-  --color-fail-border: #f1b5b0;
-  --color-info: #1457a8;
-  --color-info-bg: #eaf2fb;
-  --color-info-border: #a9c9ea;
-  --color-na: #5a6373;
-  --color-na-bg: #eef0f3;
-  --color-na-border: #ccd1d9;
+  --color-pass: #3f7d5c;
+  --color-pass-bg: #e6f0ea;
+  --color-pass-border: #aed0bd;
+  --color-fail: #b33a3a;
+  --color-fail-bg: #fbe9e9;
+  --color-fail-border: #e8b7b7;
+  --color-info: #2b5f8a;
+  --color-info-bg: #e4ecf2;
+  --color-info-border: #a9c3d6;
+  --color-na: #5b6270;
+  --color-na-bg: #edeeea;
+  --color-na-border: #cfd1c9;
 
-  --font-sans: -apple-system, "Segoe UI", system-ui, sans-serif;
-  --font-mono: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+  --font-sans: "IBM Plex Sans", -apple-system, "Segoe UI", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
 
   --radius-sm: 4px;
   --radius-md: 6px;
   --radius-lg: 10px;
-  --shadow-card: 0 1px 2px rgba(20, 24, 33, 0.05), 0 1px 4px rgba(20, 24, 33, 0.06);
+  --shadow-card: 0 1px 2px rgba(28, 34, 48, 0.05), 0 1px 4px rgba(28, 34, 48, 0.06);
 }
 
 * { box-sizing: border-box; }
@@ -70,17 +74,17 @@ body { background: var(--color-bg); }
   color: var(--color-text-muted);
   font-weight: 500;
 }
+/* Sentence case + a left accent rule, not a tracked-out all-caps label. */
 #panel h3 {
-  font-size: 11.5px;
+  font-size: 12.5px;
   font-weight: 650;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
   margin: 20px 0 10px;
-  padding-top: 16px;
-  border-top: 1px solid var(--color-border);
-  color: var(--color-text-muted);
+  padding: 2px 0 2px 9px;
+  border-left: 3px solid var(--color-accent-border);
+  border-top: none;
+  color: var(--color-text);
 }
-#panel h3:first-child { margin-top: 0; padding-top: 0; border-top: none; }
+#panel h3:first-child { margin-top: 0; }
 #panel h4 {
   font-size: 13px;
   font-weight: 650;
@@ -113,10 +117,11 @@ body { background: var(--color-bg); }
   padding: 7px 12px; font-size: 12.5px; font-weight: 600; cursor: pointer;
   border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm);
   background: var(--color-panel-bg); color: var(--color-text);
+  font-family: var(--font-sans);
   transition: background-color 120ms ease, border-color 120ms ease;
 }
-.top-bar button:hover { background: #f3f4f6; border-color: var(--color-text-faint); }
-.top-bar button:active { background: #e9eaed; }
+.top-bar button:hover { background: #eeefe9; border-color: var(--color-text-faint); }
+.top-bar button:active { background: #e3e4dc; }
 
 .layer-toggles {
   display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px;
@@ -127,7 +132,8 @@ body { background: var(--color-bg); }
 .layer-toggles label { display: flex; align-items: center; gap: 7px; font-size: 12.5px; }
 .layer-toggles select {
   margin-left: 6px; padding: 3px 6px; border: 1px solid var(--color-border-strong);
-  border-radius: var(--radius-sm); font-size: 12.5px; background: var(--color-panel-bg); color: var(--color-text);
+  border-radius: var(--radius-sm); font-size: 12.5px; background: var(--color-panel-bg);
+  color: var(--color-text); font-family: var(--font-sans);
 }
 
 .presets-section { margin-bottom: 14px; }
@@ -136,10 +142,13 @@ body { background: var(--color-bg); }
   padding: 6px 11px; font-size: 12px; font-weight: 600; cursor: pointer;
   border: 1px solid var(--color-accent-border); border-radius: var(--radius-sm);
   background: var(--color-accent-bg); color: var(--color-accent-dark);
+  font-family: var(--font-sans);
   transition: background-color 120ms ease;
 }
-.preset-btn:hover { background: #ffe3cf; }
-.preset-btn:active { background: #ffd6b5; }
+.preset-btn:hover { background: #f1dccd; }
+.preset-btn:active { background: #ecd0bb; }
+
+/* --- Building program form --- */
 
 .field-group {
   margin-bottom: 14px; padding: 12px; background: var(--color-panel-bg);
@@ -154,7 +163,7 @@ body { background: var(--color-bg); }
   display: block; width: 100%; margin-top: 4px; padding: 6px 8px;
   border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm);
   font-size: 13px; color: var(--color-text); background: var(--color-panel-bg);
-  font-family: var(--font-sans);
+  font-family: var(--font-mono);
 }
 .field-group input:focus, .field-group select:focus {
   outline: 2px solid var(--color-accent-border); outline-offset: -1px; border-color: var(--color-accent);
@@ -162,6 +171,77 @@ body { background: var(--color-bg); }
 .field-group label.checkbox input { width: auto; margin: 0; }
 .field-group label.inline input { width: 90px; display: inline-block; margin: 0 0 0 6px; }
 .field-group p.hint { font-size: 11px; color: var(--color-text-faint); margin: 0 0 10px; line-height: 1.4; }
+
+/* Essentials carry the field-group's full card weight (essential/active =
+   more prominent). A short plain-English line sits under each input. */
+.essentials-group { border-color: var(--color-border-strong); }
+.field-hint {
+  margin: -5px 0 10px; font-size: 11px; line-height: 1.4; color: var(--color-text-faint);
+}
+.field-hint:last-child { margin-bottom: 0; }
+.road-intro-hint { margin: -4px 0 10px; }
+
+/* Building-type segmented selector — a visual 4-way choice, not a buried select. */
+.use-selector-group { padding: 8px; }
+.use-selector { display: flex; gap: 0; border: 1px solid var(--color-border-strong); border-radius: var(--radius-md); overflow: hidden; }
+.use-option {
+  flex: 1 1 0; padding: 9px 4px; font-size: 12.5px; font-weight: 600; cursor: pointer;
+  border: none; border-right: 1px solid var(--color-border-strong);
+  background: var(--color-panel-bg); color: var(--color-text-muted);
+  font-family: var(--font-sans);
+  transition: background-color 120ms ease, color 120ms ease;
+}
+.use-option:last-child { border-right: none; }
+.use-option:hover { background: var(--color-card-bg); color: var(--color-text); }
+.use-option.active { background: var(--color-accent); color: #fff; }
+.use-option.active:hover { background: var(--color-accent); }
+
+/* Advanced disclosure — de-emphasized relative to Essentials: flatter surface,
+   no card shadow, quieter border, so the eye reads it as secondary. */
+.advanced-disclosure {
+  margin-bottom: 14px; border: 1px solid var(--color-border); border-radius: var(--radius-md);
+  background: var(--color-card-bg);
+}
+.advanced-disclosure > summary {
+  padding: 9px 12px; font-size: 12.5px; font-weight: 600; color: var(--color-text-muted);
+  cursor: pointer; list-style: none; display: flex; align-items: center; gap: 6px;
+}
+.advanced-disclosure > summary::-webkit-details-marker { display: none; }
+.advanced-disclosure > summary::before {
+  content: "\25B8"; display: inline-block; font-size: 10px; color: var(--color-text-faint);
+  transition: transform 120ms ease;
+}
+.advanced-disclosure[open] > summary::before { transform: rotate(90deg); }
+.advanced-content { padding: 2px 12px 12px; }
+
+.advanced-field { margin-bottom: 14px; }
+.advanced-field:last-child { margin-bottom: 0; }
+.advanced-field label { display: block; margin-bottom: 4px; font-size: 12px; color: var(--color-text-muted); font-weight: 500; }
+.advanced-field label.checkbox { display: flex; align-items: center; gap: 7px; color: var(--color-text); margin-bottom: 0; }
+.advanced-field label input, .advanced-field label select {
+  display: block; width: 100%; margin-top: 4px; padding: 6px 8px;
+  border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm);
+  font-size: 13px; color: var(--color-text); background: var(--color-panel-bg);
+  font-family: var(--font-mono);
+}
+.advanced-field label.checkbox input { width: auto; margin: 0; }
+.advanced-field-label { font-size: 12px; font-weight: 650; color: var(--color-text); margin-bottom: 4px; }
+
+/* Nested FAR-bonus disclosure — further de-emphasized within Advanced (rare pathways). */
+.far-bonus-disclosure {
+  margin-top: 4px; border: 1px dashed var(--color-border-strong); border-radius: var(--radius-sm);
+  background: transparent;
+}
+.far-bonus-disclosure > summary {
+  padding: 7px 10px; font-size: 11.5px; font-weight: 600; color: var(--color-text-faint);
+  cursor: pointer; list-style: none;
+}
+.far-bonus-disclosure > summary::-webkit-details-marker { display: none; }
+.far-bonus-disclosure .advanced-content { padding: 2px 10px 10px; }
+
+/* A real engineering-drawing convention: numeric/clause data runs in mono,
+   never a decorative label. */
+.clause-ref { font-family: var(--font-mono); font-size: 0.95em; color: var(--color-text-muted); }
 
 .road-edges-list { display: flex; flex-direction: column; gap: 7px; }
 .road-edge-row {
@@ -173,7 +253,7 @@ body { background: var(--color-bg); }
 .road-edge-row .edge-length { color: var(--color-text-faint); font-weight: 500; font-family: var(--font-mono); font-size: 11.5px; }
 .road-edge-row label.checkbox { margin: 6px 0 0; font-size: 12px; color: var(--color-text); }
 .road-edge-row label.inline { font-size: 12px; color: var(--color-text-muted); }
-.road-edge-row label.inline input { width: 72px; }
+.road-edge-row label.inline input { width: 72px; font-family: var(--font-mono); }
 
 /* --- Results --- */
 
@@ -203,7 +283,7 @@ body { background: var(--color-bg); }
 .summary span { font-family: var(--font-mono); font-size: 12px; color: var(--color-text); text-align: right; }
 
 .warnings {
-  background: #fff8e6; border: 1px solid #ecce7e; border-radius: var(--radius-md);
+  background: #fdf6e8; border: 1px solid #e3c98a; border-radius: var(--radius-md);
   padding: 10px 12px; margin-bottom: 12px;
 }
 .warnings h3 { margin-top: 0; border-top: none; padding-top: 0; color: #8a6400; }
@@ -230,19 +310,20 @@ body { background: var(--color-bg); }
   color: var(--color-text-faint); margin-bottom: 3px;
 }
 .binding-title { font-size: 12.5px; font-weight: 650; color: var(--color-text); }
-.binding-clause { font-weight: 500; color: var(--color-text-muted); font-size: 11.5px; }
+.binding-clause { font-weight: 500; color: var(--color-text-muted); font-size: 11.5px; font-family: var(--font-mono); }
 .binding-detail { font-size: 11.5px; color: var(--color-text-muted); margin-top: 3px; line-height: 1.4; }
 .binding-fail { border-left-color: var(--color-fail); background: var(--color-fail-bg); }
 .binding-fail .binding-kicker { color: var(--color-fail); }
 .binding-pass { border-left-color: var(--color-accent); background: var(--color-accent-bg); }
 .binding-pass .binding-kicker { color: var(--color-accent-dark); }
 
-/* Category grouping */
+/* Category grouping — sentence case with a left accent rule, not a shouty
+   tracked-out all-caps label. */
 .rule-category { margin-bottom: 10px; }
 .rule-category:last-child { margin-bottom: 0; }
 .rule-category-label {
-  font-size: 10.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em;
-  color: var(--color-text-faint); margin: 0 0 5px 2px;
+  font-size: 11.5px; font-weight: 650; margin: 0 0 5px 0; padding-left: 7px;
+  border-left: 2px solid var(--color-border-strong); color: var(--color-text-muted);
 }
 
 /* 4-state rule rows: badge (icon + text, never color alone) + body */
@@ -263,7 +344,7 @@ body { background: var(--color-bg); }
 
 .rule-body { flex: 1 1 auto; min-width: 0; }
 .rule-title { font-size: 12px; font-weight: 650; color: var(--color-text); }
-.rule-clause { font-size: 11px; color: var(--color-text-faint); margin-top: 1px; }
+.rule-clause { font-size: 11px; color: var(--color-text-faint); margin-top: 1px; font-family: var(--font-mono); }
 .rule-values { font-size: 11.5px; color: var(--color-text-muted); font-family: var(--font-mono); margin-top: 3px; }
 .rule-caveat { font-size: 11px; color: #8a6400; margin-top: 3px; font-weight: 600; }
 
@@ -280,7 +361,7 @@ body { background: var(--color-bg); }
   background: var(--color-fail-bg); border: 1px solid var(--color-fail-border);
   border-radius: var(--radius-md); padding: 11px 13px; margin-bottom: 10px;
 }
-.pipeline-error h3 { margin-top: 0; border-top: none; padding-top: 0; color: var(--color-fail); text-transform: none; letter-spacing: normal; font-size: 13px; }
+.pipeline-error h3 { margin-top: 0; border-top: none; padding-top: 0; border-left: none; padding-left: 0; color: var(--color-fail); font-size: 13px; }
 .pipeline-error p { margin: 0; font-size: 12.5px; color: var(--color-text); line-height: 1.5; }
 
 /* Scrollbar: keep it unobtrusive but visible, matches the panel's neutral tone */
