@@ -219,7 +219,7 @@ map.on("load", () => {
       renderProgramForm();
       scheduleRecompute();
 
-      map.flyTo({ center: preset.centerLngLat, zoom: 18 });
+      map.flyTo({ center: preset.centerLngLat, zoom: 17.5 });
     });
   });
 

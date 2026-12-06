@@ -21,8 +21,8 @@ export function createMap(container: HTMLElement): MapLibreMap {
     container,
     style: OPENFREEMAP_LIBERTY_STYLE,
     center: BANGKOK_CENTER,
-    zoom: 18,
-    pitch: 55,
+    zoom: 17.5,
+    pitch: 56,
     bearing: -17,
     canvasContextAttributes: { antialias: true },
   });
@@ -41,11 +41,27 @@ export function createMap(container: HTMLElement): MapLibreMap {
       intensity: 0.4,
       position: [1.5, 215, 45],
     });
+    setAtmosphericSky(map);
     declutterBasemapPois(map);
     recolorContextBuildings(map);
   });
 
   return map;
+}
+
+/**
+ * Golden-hour sky so the map doesn't just end at a flat edge past the last
+ * tile. Only `sky-color`/`horizon-color` are set — confirmed against this
+ * project's installed @maplibre/maplibre-gl-style-spec type defs
+ * (SkySpecification in src/types.g.ts) that these two work standalone;
+ * `fog-color` is documented there as "Requires 3D terrain", which this map
+ * doesn't use, so it's deliberately left unset.
+ */
+function setAtmosphericSky(map: MapLibreMap): void {
+  map.setSky({
+    "sky-color": "#a9c0d6",
+    "horizon-color": "#f3cf9e",
+  });
 }
 
 /**
@@ -59,7 +75,28 @@ export function createMap(container: HTMLElement): MapLibreMap {
  */
 function recolorContextBuildings(map: MapLibreMap): void {
   if (!map.getLayer("building-3d")) return;
-  map.setPaintProperty("building-3d", "fill-extrusion-color", "#aeb4bc");
+  // Base quiet gray (#aeb4bc) is hsl(214, 9%, 71%). Real OSM building
+  // footprints in this source-layer carry a stable per-feature `id` (verified
+  // by fetching a live tile — tiles.openfreemap.org/planet/.../14/x/y.pbf —
+  // and decoding its "building" layer: features return ids like 11183071560
+  // alongside render_height/render_min_height). ["id"] is a real style-spec
+  // expression ("gets the feature's id", v8.json reference). Keying a small
+  // ±5% lightness swing off id%97 gives every building a slightly different,
+  // deterministic shade in the same neutral family — a real city block's
+  // material/age variation — without inventing any property OpenFreeMap
+  // doesn't expose, and without touching hue/saturation (stays quieter than
+  // the envelope/massing per the existing design plan).
+  map.setPaintProperty("building-3d", "fill-extrusion-color", [
+    "interpolate",
+    ["linear"],
+    ["%", ["abs", ["id"]], 97],
+    0,
+    "hsl(214, 9%, 66%)",
+    48,
+    "hsl(214, 9%, 76%)",
+    96,
+    "hsl(214, 9%, 66%)",
+  ]);
   map.setPaintProperty("building-3d", "fill-extrusion-opacity", 0.75);
   map.setPaintProperty("building-3d", "fill-extrusion-vertical-gradient", true);
 }
