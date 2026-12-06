@@ -1,5 +1,6 @@
-import type { ExpressionSpecification } from "maplibre-gl";
+import type { ExpressionSpecification, GeoJSONSource } from "maplibre-gl";
 import { Map as MapLibreMap, NavigationControl, setWorkerUrl } from "maplibre-gl";
+import type { Feature, FeatureCollection, Polygon } from "geojson";
 // @ts-expect-error -- Vite's ?worker&url query suffix has no type declaration; this is the
 // exact pattern OpenFreeMap's own quickstart docs (openfreemap.org/quick_start) give for Vite.
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
@@ -48,6 +49,8 @@ export function createMap(container: HTMLElement): MapLibreMap {
     declutterBasemapPois(map);
     recolorContextBuildings(map);
     widenRoadsAndDeepenLandscape(map);
+    restyleSidewalks(map);
+    addBuildingFacadeBands(map);
   });
 
   return map;
@@ -218,4 +221,194 @@ function declutterBasemapPois(map: MapLibreMap): void {
       map.setLayoutProperty(layer.id, "visibility", "none");
     }
   }
+}
+
+/**
+ * Liberty's own "road_path_pedestrian" layer (source-layer "transportation",
+ * confirmed in the fetched style JSON — `class` includes footway/pedestrian
+ * paths, minzoom 14) already draws real OSM footway geometry, but styled as
+ * a thin white dashed line indistinguishable from a generic path marking.
+ * Recolored to a distinct pale concrete tone and widened so real sidewalks
+ * read as their own surface alongside the road, not just a dashed overlay.
+ */
+function restyleSidewalks(map: MapLibreMap): void {
+  if (!map.getLayer("road_path_pedestrian")) return;
+  map.setPaintProperty("road_path_pedestrian", "line-color", "#d9d4c4");
+  map.setPaintProperty(
+    "road_path_pedestrian",
+    "line-width",
+    zoomWidth([14, 1, 16, 4, 18, 7, 20, 11]),
+  );
+}
+
+const FACADE_SOURCE = "building-facade-bands-source";
+const FACADE_LAYER = "building-facade-bands-layer";
+
+// Real per-building floor-to-floor height isn't in OpenFreeMap's data (OSM
+// building footprints carry only render_height/render_min_height, no floor
+// count) — 3.3m is a standard architectural floor-to-floor convention for
+// generic mixed low/mid-rise stock, consistent in spirit with this tool's own
+// FLOOR_TO_CEILING_MIN_M values (engine/rules/zones/por3.ts: 2.6-3.5m per
+// use), just unlabeled-use here since ambient context buildings have none.
+const CONTEXT_FLOOR_HEIGHT_M = 3.3;
+const BAND_THICKNESS_M = 0.7;
+
+// A first version hue-matched each band to its building's own bucket, just
+// darkened ~20pts lightness — invisible in practice (confirmed with a
+// stark-magenta test layer that WAS clearly visible, isolating the problem
+// to contrast, not geometry/z-fighting): building-3d's own
+// `fill-extrusion-vertical-gradient` already darkens each wall progressively
+// toward its base, so a hue-matched "darkened" band blended into whatever
+// the gradient had already done to the wall at that height. A real floor-slab
+// shadow line isn't tinted to the facade's hue anyway — it's just a neutral
+// shadow — so this uses one plain near-black band color at high opacity,
+// which reads as a shadow line regardless of the wall's own gradient state.
+const FACADE_BAND_COLOR = "#1a1410";
+const FACADE_BAND_OPACITY = 0.7;
+const PARAPET_CAP_COLOR = "hsl(40, 15%, 88%)";
+
+function outerRing(geometry: GeoJSON.Geometry): [number, number][] | null {
+  if (geometry.type === "Polygon") return geometry.coordinates[0] as [number, number][];
+  if (geometry.type === "MultiPolygon") return geometry.coordinates[0]?.[0] as [number, number][];
+  return null;
+}
+
+// Extruding a band from the exact same ring as the building's own wall below
+// it puts two surfaces exactly coplanar at the same depth — classic z-fighting,
+// and the band loses that fight (confirmed: 68 band features rendered on
+// screen yet zero were visible in a tight screenshot of a tall tower). Needs
+// the ring pushed outward by a small real-world distance so the band sits
+// just proud of the wall instead of flush with it. `@turf/turf`'s `buffer`
+// was tried first but produced a degenerate sliver ring at this sub-meter
+// scale (confirmed: consecutive output coordinates differed by ~3.6cm with
+// IDENTICAL longitude — not a real offset, a broken one). This instead scales
+// each vertex radially outward from the ring's own centroid by a fixed real
+// distance, converting meters to degrees locally via the standard
+// meters-per-degree-latitude constant (111320) cosine-scaled for longitude —
+// simple, has no small-scale failure mode, and is more than precise enough
+// for a 0.2m cosmetic offset.
+function outsetRing(ring: [number, number][]): [number, number][] {
+  if (ring.length < 3) return ring;
+  const offsetMeters = 0.2;
+  let cx = 0;
+  let cy = 0;
+  for (const [x, y] of ring) {
+    cx += x;
+    cy += y;
+  }
+  cx /= ring.length;
+  cy /= ring.length;
+  const metersPerDegLat = 111320;
+  const metersPerDegLng = 111320 * Math.cos((cy * Math.PI) / 180);
+  return ring.map(([x, y]) => {
+    const dxMeters = (x - cx) * metersPerDegLng;
+    const dyMeters = (y - cy) * metersPerDegLat;
+    const dist = Math.hypot(dxMeters, dyMeters) || 1;
+    const scale = (dist + offsetMeters) / dist;
+    return [cx + (dxMeters * scale) / metersPerDegLng, cy + (dyMeters * scale) / metersPerDegLat];
+  });
+}
+
+/**
+ * Plain box extrusions read as generic blocks regardless of color. Real
+ * buildings read as structured because floor slabs cast a visible shadow
+ * line up the facade at regular intervals. This adds that as real geometry
+ * (not a texture): thin dark horizontal bands stacked up each building's own
+ * real footprint at CONTEXT_FLOOR_HEIGHT_M intervals from its own real
+ * render_min_height/render_height, plus one lighter band right at the roof
+ * edge (a parapet/coping line), in a layer of our own on top of — not
+ * replacing — the colored building-3d extrusion underneath.
+ */
+function addBuildingFacadeBands(map: MapLibreMap): void {
+  if (!map.getLayer("building-3d")) return;
+
+  if (!map.getSource(FACADE_SOURCE)) {
+    map.addSource(FACADE_SOURCE, {
+      type: "geojson",
+      data: { type: "FeatureCollection", features: [] } satisfies FeatureCollection,
+    });
+  }
+  if (!map.getLayer(FACADE_LAYER)) {
+    map.addLayer({
+      id: FACADE_LAYER,
+      type: "fill-extrusion",
+      source: FACADE_SOURCE,
+      paint: {
+        "fill-extrusion-base": ["get", "base"],
+        "fill-extrusion-height": ["get", "top"],
+        "fill-extrusion-color": ["get", "bandColor"],
+        "fill-extrusion-opacity": ["get", "bandOpacity"],
+      },
+    });
+  }
+
+  const processedIds = new Set<number>();
+  const bandFeatures: Feature<Polygon>[] = [];
+
+  function bandsForBuilding(feature: GeoJSON.Feature): Feature<Polygon>[] {
+    const ring = outerRing(feature.geometry);
+    if (!ring) return [];
+    const props = feature.properties ?? {};
+    const minHeight = Number(props.render_min_height ?? 0);
+    const maxHeight = Number(props.render_height ?? 0);
+    if (!Number.isFinite(maxHeight) || maxHeight - minHeight < CONTEXT_FLOOR_HEIGHT_M * 1.5) {
+      return []; // too short for a floor line to read as anything but noise
+    }
+    const bandRing = outsetRing(ring);
+    const bands: Feature<Polygon>[] = [];
+    for (
+      let base = minHeight + CONTEXT_FLOOR_HEIGHT_M;
+      base < maxHeight - 0.5;
+      base += CONTEXT_FLOOR_HEIGHT_M
+    ) {
+      bands.push({
+        type: "Feature",
+        properties: {
+          base,
+          top: base + BAND_THICKNESS_M,
+          bandColor: FACADE_BAND_COLOR,
+          bandOpacity: FACADE_BAND_OPACITY,
+        },
+        geometry: { type: "Polygon", coordinates: [bandRing] },
+      });
+    }
+    // Parapet/coping line right at the roof edge, lighter and fully opaque so
+    // it reads as a cap rather than another shadow line.
+    bands.push({
+      type: "Feature",
+      properties: {
+        base: Math.max(minHeight, maxHeight - BAND_THICKNESS_M),
+        top: maxHeight,
+        bandColor: PARAPET_CAP_COLOR,
+        bandOpacity: 1,
+      },
+      geometry: { type: "Polygon", coordinates: [bandRing] },
+    });
+    return bands;
+  }
+
+  // Same reasoning as recolorContextBuildings' assignVisibleBuildingColors:
+  // different tiles load as the user pans, so this re-runs on every `idle`;
+  // the Set keeps it cheap by skipping buildings already banded.
+  function refreshFacadeBands(): void {
+    const features = map.queryRenderedFeatures(undefined, { layers: ["building-3d"] });
+    let changed = false;
+    for (const feature of features) {
+      if (typeof feature.id !== "number" || processedIds.has(feature.id)) continue;
+      processedIds.add(feature.id);
+      const newBands = bandsForBuilding(feature);
+      if (newBands.length) {
+        bandFeatures.push(...newBands);
+        changed = true;
+      }
+    }
+    if (changed) {
+      (map.getSource(FACADE_SOURCE) as GeoJSONSource).setData({
+        type: "FeatureCollection",
+        features: bandFeatures,
+      });
+    }
+  }
+  refreshFacadeBands();
+  map.on("idle", refreshFacadeBands);
 }
