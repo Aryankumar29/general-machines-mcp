@@ -20,7 +20,9 @@ import { defaultProgram, initialState, type AppState } from "./state";
 
 const appEl = document.querySelector<HTMLDivElement>("#app")!;
 appEl.innerHTML = `
-  <div id="map"></div>
+  <div id="map">
+    <p class="camera-hint">Left-drag to look around · Right-drag to pan · Scroll to zoom</p>
+  </div>
   <div id="panel">
     <h1>พ.3 Buildable Envelope</h1>
     <p class="trust-badge"><span class="trust-badge-icon" aria-hidden="true">&#9881;</span>Deterministic rules engine — every result traces to a cited clause, not AI-generated.</p>
@@ -64,6 +66,9 @@ const computeStatusEl = document.querySelector<HTMLSpanElement>("#compute-status
 
 const state: AppState = initialState();
 const map = createMap(mapEl);
+// Exposed for manual/automated debugging of camera state (bearing/pitch/zoom)
+// from devtools or a test script — harmless in production, nothing reads it.
+(window as unknown as { __map: typeof map }).__map = map;
 const renderer = new ResultRenderer(map);
 
 let recomputeTimer: ReturnType<typeof setTimeout> | null = null;
@@ -175,6 +180,7 @@ map.on("load", () => {
   renderProgramForm();
 
   const drawingController = createDrawing(map, onRingChange);
+  (window as unknown as { __draw: typeof drawingController.draw }).__draw = drawingController.draw;
 
   document.querySelector<HTMLButtonElement>("#new-plot-btn")!.addEventListener("click", () => {
     drawingController.newPlot();

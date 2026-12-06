@@ -4,7 +4,7 @@ import { unprojectRing } from "../engine/geo/projection";
 import { ensureClosedRing, type Ring } from "../engine/geo/polygonUtils";
 import type { ConceptDesign } from "../engine/designs/designTypes";
 import type { Terrace } from "../engine/envelope/terraceConfig";
-import type { PipelineError, PipelineResult } from "../engine/pipeline/types";
+import type { DesignChecklist, PipelineError, PipelineResult } from "../engine/pipeline/types";
 import type { RuleCheck } from "../engine/rules/types";
 import { areaWithThaiUnits } from "./thaiUnits";
 
@@ -14,6 +14,8 @@ const ENVELOPE_LINE_LAYER = "envelope-line-layer";
 const DESIGN_SOURCE_IDS = ["design-0-source", "design-1-source"] as const;
 const DESIGN_FILL_LAYER_IDS = ["design-0-fill-layer", "design-1-fill-layer"] as const;
 const DESIGN_LINE_LAYER_IDS = ["design-0-line-layer", "design-1-line-layer"] as const;
+const WINDOW_SOURCE_IDS = ["design-0-window-source", "design-1-window-source"] as const;
+const WINDOW_FILL_LAYER_IDS = ["design-0-window-fill-layer", "design-1-window-fill-layer"] as const;
 
 const EMPTY_FC: FeatureCollection = { type: "FeatureCollection", features: [] };
 
@@ -41,6 +43,113 @@ function terracesToGeoJSON(terraces: Terrace[]): FeatureCollection {
 
 function designToGeoJSON(design: ConceptDesign): FeatureCollection {
   return bandsToGeoJSON(design.floors, (b) => ({ index: b.index, areaM2: b.areaM2 }));
+}
+
+// Pushes a ring's vertices radially outward from its own centroid by a fixed
+// real-world distance, in degrees (meters-per-degree-latitude 111320,
+// cosine-scaled for longitude). Same technique and same reasoning as
+// mapSetup.ts's outsetRing (documented there in full): design.floors' own
+// ring is extruded base-to-top with zero offset by designToGeoJSON/
+// DESIGN_FILL_LAYER above, so a window band built from the identical ring
+// would sit exactly coplanar with that extrusion's wall face at any height
+// range they share — classic z-fighting. A small outward offset puts the
+// window band just proud of the putty-colored wall instead of flush with it.
+function outsetRingForWindows(ring: [number, number][]): [number, number][] {
+  if (ring.length < 3) return ring;
+  const offsetMeters = 0.15;
+  let cx = 0;
+  let cy = 0;
+  for (const [x, y] of ring) {
+    cx += x;
+    cy += y;
+  }
+  cx /= ring.length;
+  cy /= ring.length;
+  const metersPerDegLat = 111320;
+  const metersPerDegLng = 111320 * Math.cos((cy * Math.PI) / 180);
+  return ring.map(([x, y]) => {
+    const dxMeters = (x - cx) * metersPerDegLng;
+    const dyMeters = (y - cy) * metersPerDegLat;
+    const dist = Math.hypot(dxMeters, dyMeters) || 1;
+    const scale = (dist + offsetMeters) / dist;
+    return [cx + (dxMeters * scale) / metersPerDegLng, cy + (dyMeters * scale) / metersPerDegLat];
+  });
+}
+
+const WINDOW_GLASS_COLOR = "#8fb9d9";
+const WINDOW_GLASS_OPACITY = 0.62;
+
+// There's no single "correct" way to turn a horizontal opening/floor-area
+// ratio into a vertical facade-coverage fraction — MR39 cl.13's ratio is a
+// plan-view quantity (opening area over room FLOOR area), not a facade-height
+// one. Rather than invent an unrelated-looking visual, this uses the most
+// direct, declared, monotonic mapping available: per floor, the window band's
+// height (as a fraction of that floor's own real floor-to-floor height, from
+// FloorPlan.elevationTop — real geometry, not a guess) is set equal to the
+// checklist's actual computed ratio V itself. A design with a higher V
+// genuinely renders taller windows per floor than one with a lower V, and
+// re-running with a different V (e.g. editing "Typical opening area" in
+// Advanced) visibly changes the band — that's the traceability this is for.
+// Clamped only so an extreme edited value doesn't render an invisible sliver
+// or an absurd all-glass floor; the clamp bounds are a presentation choice,
+// the height WITHIN those bounds is the real number, not decoration.
+const WINDOW_RATIO_CLAMP_MIN = 0.04;
+const WINDOW_RATIO_CLAMP_MAX = 0.55;
+
+/** The checklist's own computed MR39 cl.13 opening ratio for this design, or
+ * null if there's nothing numeric to show: no room-level checks were run (no
+ * floors), or `usesMechanicalVentilation` is on, in which case `actual` is the
+ * literal string "mechanical" (engine/rules/roomLevel.ts's ventilationCheck) —
+ * there is no natural-opening ratio for that design at all, so this
+ * deliberately renders NO window band rather than fabricate one. */
+function ventilationRatioFor(checklist: DesignChecklist | undefined): number | null {
+  const check = checklist?.checks.find((c) => c.id === "ventilation");
+  if (!check || typeof check.actual !== "number") return null;
+  return check.actual;
+}
+
+/**
+ * Real-data-grounded window bands for one ConceptDesign's massing, traceable
+ * to its own checklist's "ventilation" RuleCheck (see ventilationRatioFor's
+ * and WINDOW_RATIO_CLAMP's comments above for the exact mapping and why).
+ * One band per real floor (FloorPlan), centered within that floor's own
+ * real floor-to-floor height — never guessed geometry, never a fixed grid.
+ */
+function windowBandsForDesign(
+  design: ConceptDesign,
+  checklist: DesignChecklist | undefined,
+): Feature<Polygon>[] {
+  const rawRatio = ventilationRatioFor(checklist);
+  if (rawRatio === null) return [];
+  const coverage = Math.min(WINDOW_RATIO_CLAMP_MAX, Math.max(WINDOW_RATIO_CLAMP_MIN, rawRatio));
+
+  const features: Feature<Polygon>[] = [];
+  let previousTop = 0;
+  for (const floor of design.floors) {
+    const base = previousTop;
+    const floorHeightM = floor.elevationTop - base;
+    previousTop = floor.elevationTop;
+    if (floorHeightM <= 0) continue;
+
+    const bandHeightM = floorHeightM * coverage;
+    const windowBase = base + (floorHeightM - bandHeightM) / 2;
+    const coords = outsetRingForWindows(
+      unprojectRing(ensureClosedRing(floor.ring)) as [number, number][],
+    );
+    features.push({
+      type: "Feature",
+      properties: { base: windowBase, top: windowBase + bandHeightM, ratio: rawRatio },
+      geometry: { type: "Polygon", coordinates: [coords] },
+    });
+  }
+  return features;
+}
+
+function windowBandsToGeoJSON(
+  design: ConceptDesign,
+  checklist: DesignChecklist | undefined,
+): FeatureCollection {
+  return { type: "FeatureCollection", features: windowBandsForDesign(design, checklist) };
 }
 
 /**
@@ -99,6 +208,25 @@ export class ResultRenderer {
           "fill-extrusion-vertical-gradient": true,
         },
       });
+      // Window bands: real-data-grounded (MR39 cl.13 ventilation ratio, see
+      // windowBandsForDesign) glazing strips per floor, on their own
+      // source/layer so they're never confused with the massing fill itself.
+      // Added after the fill layer (so they render proud of it) and before
+      // the line layer (so the massing's crisp black outline stays the
+      // topmost, unambiguous edge).
+      map.addSource(WINDOW_SOURCE_IDS[i], { type: "geojson", data: EMPTY_FC });
+      map.addLayer({
+        id: WINDOW_FILL_LAYER_IDS[i],
+        type: "fill-extrusion",
+        source: WINDOW_SOURCE_IDS[i],
+        paint: {
+          "fill-extrusion-base": ["get", "base"],
+          "fill-extrusion-height": ["get", "top"],
+          "fill-extrusion-color": WINDOW_GLASS_COLOR,
+          "fill-extrusion-opacity": WINDOW_GLASS_OPACITY,
+        },
+      });
+
       map.addLayer({
         id: DESIGN_LINE_LAYER_IDS[i],
         type: "line",
@@ -128,6 +256,9 @@ export class ResultRenderer {
     );
     result.designs.forEach((design, i) => {
       (map.getSource(DESIGN_SOURCE_IDS[i]) as GeoJSONSource).setData(designToGeoJSON(design));
+      (map.getSource(WINDOW_SOURCE_IDS[i]) as GeoJSONSource).setData(
+        windowBandsToGeoJSON(design, result.checklists[i]),
+      );
     });
 
     this.setVisible(ENVELOPE_FILL_LAYER, viewState.showEnvelope);
@@ -138,12 +269,16 @@ export class ResultRenderer {
     DESIGN_LINE_LAYER_IDS.forEach((id, i) =>
       this.setVisible(id, viewState.showDesign && i === viewState.activeDesignIndex),
     );
+    WINDOW_FILL_LAYER_IDS.forEach((id, i) =>
+      this.setVisible(id, viewState.showDesign && i === viewState.activeDesignIndex),
+    );
   }
 
   clear(): void {
     const map = this.map;
     (map.getSource(ENVELOPE_SOURCE) as GeoJSONSource).setData(EMPTY_FC);
     DESIGN_SOURCE_IDS.forEach((id) => (map.getSource(id) as GeoJSONSource).setData(EMPTY_FC));
+    WINDOW_SOURCE_IDS.forEach((id) => (map.getSource(id) as GeoJSONSource).setData(EMPTY_FC));
   }
 }
 

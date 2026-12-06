@@ -1,11 +1,11 @@
 import type { ExpressionSpecification, GeoJSONSource } from "maplibre-gl";
-import { Map as MapLibreMap, NavigationControl, setWorkerUrl } from "maplibre-gl";
+import { Map as MapLibreMap, setWorkerUrl } from "maplibre-gl";
 import type { Feature, FeatureCollection, Polygon } from "geojson";
 // @ts-expect-error -- Vite's ?worker&url query suffix has no type declaration; this is the
 // exact pattern OpenFreeMap's own quickstart docs (openfreemap.org/quick_start) give for Vite.
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import "maplibre-gl/dist/maplibre-gl.css";
-import { OrbitControl } from "./orbitControl";
+import { type CameraDefaultView, FreeOrbitControl } from "./cameraControl";
 
 setWorkerUrl(workerUrl);
 
@@ -19,18 +19,38 @@ export const OPENFREEMAP_LIBERTY_STYLE = "https://tiles.openfreemap.org/styles/l
  * (yellow, low-density residential/mixed) context for a drawn plot. */
 export const BANGKOK_CENTER: [number, number] = [100.5695, 13.7308];
 
+const DEFAULT_PITCH = 56;
+const DEFAULT_BEARING = -17;
+
+/** MapLibre's documented default cap is 60 (beyond it rendering is called
+ * "experimental"); 85 is the highest value that still held up cleanly in a
+ * real screenshot pass at low-angle, near-ground orbit (tiles kept their
+ * silhouettes, no horizon/clipping breakup) — see cameraControl.ts's own
+ * FreeOrbitControl for how a drag actually reaches it. Pushed to 85 rather
+ * than maplibre's hard 180 ceiling because the sky/horizon fades out and the
+ * ground plane starts clipping through tiles above that. */
+const MAX_PITCH = 85;
+
 export function createMap(container: HTMLElement): MapLibreMap {
   const map = new MapLibreMap({
     container,
     style: OPENFREEMAP_LIBERTY_STYLE,
     center: BANGKOK_CENTER,
     zoom: 17.5,
-    pitch: 56,
-    bearing: -17,
+    pitch: DEFAULT_PITCH,
+    bearing: DEFAULT_BEARING,
+    maxPitch: MAX_PITCH,
     canvasContextAttributes: { antialias: true },
   });
-  map.addControl(new NavigationControl({ visualizePitch: true }), "top-left");
-  map.addControl(new OrbitControl(), "top-right");
+  const defaultView: CameraDefaultView = { pitch: DEFAULT_PITCH, bearing: DEFAULT_BEARING };
+  map.addControl(new FreeOrbitControl(defaultView), "top-right");
+
+  // Scroll-zoom was reported as "very slow" — maplibre-gl's own default wheel
+  // rate is 1/450 (ScrollZoomHandler's own default, see node_modules/maplibre-gl/
+  // src/ui/handler/scroll_zoom.ts); 1/150 (3x) and a matching 2.5x bump to the
+  // trackpad rate make a single wheel tick/gesture move noticeably further.
+  map.scrollZoom.setWheelZoomRate(1 / 150);
+  map.scrollZoom.setZoomRate(1 / 40);
 
   // Believable warm-ish directional light (afternoon sun from the southwest,
   // moderate elevation) so extruded buildings/envelope/massing read as solid
@@ -100,6 +120,26 @@ function setAtmosphericSky(map: MapLibreMap): void {
  * wheel (terracotta/sage/slate-blue/dusty-rose/sandstone/violet-gray — real
  * facade-material families) so distinct buildings read as clearly different,
  * each still ≤32% saturation (quieter than the envelope's blue at ~50% sat).
+ *
+ * Reference check (2026-12-07): text search (no direct photo/satellite pixel
+ * inspection was available to this pass — being honest about that limit, not
+ * claiming a color swatch read off a real image) on Phrom Phong/Sukhumvit
+ * streetscape sources turned up: low/mid-rise stock there is explicitly
+ * described as "commercial, cement structures" ("often seen as visually
+ * plain" — i.e. unpainted/painted concrete and render, not saturated color),
+ * with pastel-painted shophouses historically but as a minority accent among
+ * mid-century heritage buildings, alongside Sukhumvit's newer glass-curtain-
+ * wall towers. That pushes this palette toward concrete/render-dominant
+ * neutrals with glass-blue for taller buildings, and away from garden-variety
+ * "sage" and "dusty rose" (too saturated/organic to read as cement or glass).
+ * Bucket 1 (was sage green) is now a second plain concrete/render grey so
+ * plain cement stock — the actual majority material per that research — isn't
+ * under-represented across a hash that's otherwise just as likely to land on
+ * any of the 6 buckets; bucket 3 (was dusty rose) is now a warm beige render,
+ * closer to real painted-concrete shophouse stock than a pink clay tone.
+ * Terracotta, slate-blue (glass/concrete towers) and sandstone/ochre (one
+ * deliberately kept pastel accent, consistent with the shophouse heritage
+ * note) are kept.
  */
 function recolorContextBuildings(map: MapLibreMap): void {
   const layer = map.getLayer("building-3d");
@@ -109,16 +149,16 @@ function recolorContextBuildings(map: MapLibreMap): void {
     "match",
     ["feature-state", "colorBucket"],
     0,
-    "hsl(25, 32%, 58%)", // terracotta / weathered brick
+    "hsl(25, 28%, 56%)", // terracotta / weathered brick
     1,
-    "hsl(95, 14%, 62%)", // sage / aged render patina
+    "hsl(40, 8%, 64%)", // plain cement / unpainted render — the researched majority material
     2,
-    "hsl(200, 18%, 66%)", // cool slate-blue / concrete
+    "hsl(200, 16%, 64%)", // cool slate-blue / glass-curtain-wall & concrete towers
     3,
-    "hsl(340, 16%, 66%)", // dusty rose / faded red clay
+    "hsl(35, 24%, 72%)", // warm beige painted render (shophouse stock, muted)
     4,
-    "hsl(50, 28%, 74%)", // sandstone / ochre
-    "hsl(265, 10%, 60%)", // 5, and fallback for not-yet-assigned features
+    "hsl(50, 26%, 73%)", // sandstone / ochre — pastel heritage accent
+    "hsl(220, 8%, 58%)", // 5, and fallback for not-yet-assigned features: plain grey concrete
   ]);
   map.setPaintProperty("building-3d", "fill-extrusion-opacity", 0.85);
   map.setPaintProperty("building-3d", "fill-extrusion-vertical-gradient", true);
@@ -157,6 +197,11 @@ function setWidthIfPresent(map: MapLibreMap, layerId: string, stops: number[]): 
   map.setPaintProperty(layerId, "line-width", zoomWidth(stops));
 }
 
+function setColorIfPresent(map: MapLibreMap, layerId: string, color: string): void {
+  if (!map.getLayer(layerId)) return;
+  map.setPaintProperty(layerId, "line-color", color);
+}
+
 /**
  * At this tool's pitch (56°) and working zoom (~17.5), OpenFreeMap Liberty's
  * own road widths (verified by fetching
@@ -165,11 +210,24 @@ function setWidthIfPresent(map: MapLibreMap, layerId: string, stops: number[]): 
  * nowhere near enough to read as a clear colored band once tall building
  * extrusions fill most of the frame. Stops below 16 are left exactly as
  * Liberty's own values (so the look is unchanged at city-wide zoom); from 16
- * up, each class is widened to roughly 1.8-2.5x its stock width, keeping the
- * stock colors (warm cream/white fill, tan `#e9ac77`/`#cfcdca` casing) since
- * those are already good, just not big enough to see. Water/park/landcover
- * colors are deepened the same way: same hue, richer saturation, so they read
- * as confident colors instead of washed-out pastels.
+ * up, each class is widened to roughly 1.8-2.5x its stock width.
+ *
+ * Road COLOR was reconsidered too (2026-12-07): Liberty's own stock fill is a
+ * warm cream/white (its casing a tan `#e9ac77`) — closer to an American
+ * highway's painted-line palette than a real Bangkok street. Direct pixel
+ * reference wasn't available to this pass (no photo/satellite image could
+ * actually be inspected here — see recolorContextBuildings' comment on the
+ * same limit), but text research on Bangkok's own pavement-reconstruction
+ * reporting confirms the real surfaces: worn dark-grey asphalt on the road
+ * itself, with tiled or poured-concrete sidewalks/curbs in the denser central
+ * area (vs. plain asphalt on quieter suburban stretches) — not cream. Fill
+ * colors below are repointed to a muted warm-grey asphalt family (the warmth
+ * is deliberate, not an error: tropical sun-bleached asphalt reads warmer
+ * than temperate-climate grey, per the same sourcing), casings to a lighter
+ * concrete-curb grey, keeping Liberty's own widths/opacities untouched.
+ * Water/park/landcover colors are deepened the same way as before: same hue,
+ * richer saturation, so they read as confident colors instead of washed-out
+ * pastels.
  */
 function widenRoadsAndDeepenLandscape(map: MapLibreMap): void {
   setWidthIfPresent(map, "road_trunk_primary", [5, 0, 7, 1, 14, 6, 16, 16, 18, 26, 20, 36]);
@@ -186,6 +244,13 @@ function widenRoadsAndDeepenLandscape(map: MapLibreMap): void {
   setWidthIfPresent(map, "road_major_rail_hatching", [14.5, 0, 15, 3, 16, 5, 20, 9]);
   setWidthIfPresent(map, "road_transit_rail", [14, 0.4, 15, 0.75, 16, 2, 20, 4]);
   setWidthIfPresent(map, "road_transit_rail_hatching", [14.5, 0, 15, 3, 16, 5, 20, 9]);
+
+  setColorIfPresent(map, "road_trunk_primary", "hsl(30, 7%, 40%)"); // worn warm-grey asphalt
+  setColorIfPresent(map, "road_trunk_primary_casing", "hsl(30, 10%, 62%)"); // poured-concrete shoulder
+  setColorIfPresent(map, "road_secondary_tertiary", "hsl(32, 6%, 44%)");
+  setColorIfPresent(map, "road_secondary_tertiary_casing", "hsl(32, 10%, 64%)");
+  setColorIfPresent(map, "road_minor", "hsl(34, 6%, 48%)");
+  setColorIfPresent(map, "road_minor_casing", "hsl(34, 9%, 66%)");
 
   if (map.getLayer("water")) {
     map.setPaintProperty("water", "fill-color", "rgb(94, 154, 235)");
@@ -230,10 +295,19 @@ function declutterBasemapPois(map: MapLibreMap): void {
  * a thin white dashed line indistinguishable from a generic path marking.
  * Recolored to a distinct pale concrete tone and widened so real sidewalks
  * read as their own surface alongside the road, not just a dashed overlay.
+ *
+ * Color reconsidered 2026-12-07 alongside the road/building palette (see
+ * widenRoadsAndDeepenLandscape's comment on sourcing/limits): Bangkok's own
+ * pavement-reconstruction reporting describes its central-area sidewalks as
+ * TILED on a concrete base (vs. plain asphalt only in quieter suburbs), with
+ * tile color coming from the material itself (e.g. Chinatown's tiles are
+ * explicitly shot-blasted, not painted, for their color/texture) — i.e. a
+ * muted stone/concrete-tile tone, not an off-white/cream paint color. Shifted
+ * a touch cooler and greyer accordingly.
  */
 function restyleSidewalks(map: MapLibreMap): void {
   if (!map.getLayer("road_path_pedestrian")) return;
-  map.setPaintProperty("road_path_pedestrian", "line-color", "#d9d4c4");
+  map.setPaintProperty("road_path_pedestrian", "line-color", "hsl(28, 8%, 72%)");
   map.setPaintProperty(
     "road_path_pedestrian",
     "line-width",
@@ -263,9 +337,37 @@ const BAND_THICKNESS_M = 0.7;
 // shadow line isn't tinted to the facade's hue anyway — it's just a neutral
 // shadow — so this uses one plain near-black band color at high opacity,
 // which reads as a shadow line regardless of the wall's own gradient state.
-const FACADE_BAND_COLOR = "#1a1410";
-const FACADE_BAND_OPACITY = 0.7;
+//
+// Feedback (2026-12-07, verbatim): "make the floor outlines a little milder
+// but keep the extreme boundaries (like the topmost or the outermost
+// boundaries) a little darker as they are right now. Lighten the other
+// lines." So the original near-black/0.7 treatment is now reserved for the
+// two "extreme boundary" lines only — a new dark ground-contact edge at the
+// building's own base (render_min_height) below, and the existing parapet
+// cap at the roof edge — while the repeating MID-facade floor lines get a
+// much lighter, separate treatment (same dark hue family, just far less
+// opaque, so it still reads as "the same kind of line, just milder").
+const EXTREME_EDGE_COLOR = "#1a1410";
+const EXTREME_EDGE_OPACITY = 0.7;
+const MID_BAND_COLOR = "#241d17";
+const MID_BAND_OPACITY = 0.22;
 const PARAPET_CAP_COLOR = "hsl(40, 15%, 88%)";
+
+// Generic architectural texture: a loose vertical-line grid crossing the
+// horizontal facade bands, standing in for individual window/door mullions.
+// Deliberately NOT derived from any real per-building opening data —
+// OpenFreeMap's building footprints carry no window/door geometry at all —
+// unlike the floor-height bands above (real render_min_height/render_height)
+// or the proposed-massing window bands in resultRenderer.ts (real,
+// checklist-traceable MR39 ventilation ratios). This is pure decorative
+// rhythm so a context building reads as "a building with openings" instead
+// of a blank box, applied to EVERY context building regardless of height,
+// per feedback that "the small buildings look very dull and boxy."
+const MULLION_INTERVAL_M = 2.4;
+const MULLION_HALF_WIDTH_M = 0.07;
+const MULLION_COLOR = "#241d17";
+const MULLION_OPACITY = 0.22;
+const MAX_MULLIONS_PER_BUILDING = 48;
 
 function outerRing(geometry: GeoJSON.Geometry): [number, number][] | null {
   if (geometry.type === "Polygon") return geometry.coordinates[0] as [number, number][];
@@ -309,15 +411,87 @@ function outsetRing(ring: [number, number][]): [number, number][] {
   });
 }
 
+/** A thin vertical quad (not direction-aware — just a tiny square around the
+ * sample point) extruded full-height, so at a glance it reads as a mullion
+ * line up the wall. Not following the wall's own bearing is a deliberate
+ * simplification: at MULLION_HALF_WIDTH_M (0.07m) it's imperceptible from any
+ * normal viewing distance, and it keeps this a simple point-offset instead of
+ * needing each edge's own direction vector. */
+function ribSquare(
+  px: number,
+  py: number,
+  halfWidthDegLng: number,
+  halfWidthDegLat: number,
+): [number, number][] {
+  return [
+    [px - halfWidthDegLng, py - halfWidthDegLat],
+    [px + halfWidthDegLng, py - halfWidthDegLat],
+    [px + halfWidthDegLng, py + halfWidthDegLat],
+    [px - halfWidthDegLng, py + halfWidthDegLat],
+    [px - halfWidthDegLng, py - halfWidthDegLat],
+  ];
+}
+
+/** Generic vertical mullion ribs along a building's own outset ring — see
+ * MULLION_INTERVAL_M's comment for what this is and isn't. Samples each edge
+ * at a fixed real-world interval (skipping edges too short to fit even one
+ * interior sample) and caps the total per building so one large footprint
+ * can't blow up the feature count. */
+function mullionRibsForBuilding(
+  bandRing: [number, number][],
+  minHeight: number,
+  maxHeight: number,
+): Feature<Polygon>[] {
+  const ribs: Feature<Polygon>[] = [];
+  for (let i = 0; i < bandRing.length - 1 && ribs.length < MAX_MULLIONS_PER_BUILDING; i++) {
+    const [x1, y1] = bandRing[i];
+    const [x2, y2] = bandRing[i + 1];
+    const latMid = (y1 + y2) / 2;
+    const metersPerDegLat = 111320;
+    const metersPerDegLng = 111320 * Math.cos((latMid * Math.PI) / 180);
+    const dxMeters = (x2 - x1) * metersPerDegLng;
+    const dyMeters = (y2 - y1) * metersPerDegLat;
+    const edgeLengthM = Math.hypot(dxMeters, dyMeters);
+    const steps = Math.floor(edgeLengthM / MULLION_INTERVAL_M);
+    if (steps < 1) continue; // edge too short for even one interior sample
+    const halfWidthDegLng = MULLION_HALF_WIDTH_M / metersPerDegLng;
+    const halfWidthDegLat = MULLION_HALF_WIDTH_M / metersPerDegLat;
+    for (let s = 1; s < steps && ribs.length < MAX_MULLIONS_PER_BUILDING; s++) {
+      const t = s / steps;
+      const px = x1 + (x2 - x1) * t;
+      const py = y1 + (y2 - y1) * t;
+      ribs.push({
+        type: "Feature",
+        properties: {
+          base: minHeight,
+          top: maxHeight,
+          bandColor: MULLION_COLOR,
+          bandOpacity: MULLION_OPACITY,
+        },
+        geometry: {
+          type: "Polygon",
+          coordinates: [ribSquare(px, py, halfWidthDegLng, halfWidthDegLat)],
+        },
+      });
+    }
+  }
+  return ribs;
+}
+
 /**
  * Plain box extrusions read as generic blocks regardless of color. Real
  * buildings read as structured because floor slabs cast a visible shadow
  * line up the facade at regular intervals. This adds that as real geometry
- * (not a texture): thin dark horizontal bands stacked up each building's own
- * real footprint at CONTEXT_FLOOR_HEIGHT_M intervals from its own real
- * render_min_height/render_height, plus one lighter band right at the roof
- * edge (a parapet/coping line), in a layer of our own on top of — not
- * replacing — the colored building-3d extrusion underneath.
+ * (not a texture): thin horizontal bands stacked up each building's own real
+ * footprint at CONTEXT_FLOOR_HEIGHT_M intervals from its own real
+ * render_min_height/render_height (mild, repeating mid-facade lines), plus
+ * two deliberately darker/more-opaque "extreme boundary" lines — a
+ * ground-contact edge at the base and a parapet/coping cap at the roof edge
+ * — plus a generic vertical mullion-rib grid (see MULLION_* above), all in a
+ * layer of our own on top of — not replacing — the colored building-3d
+ * extrusion underneath. Every building gets the ground edge, parapet cap and
+ * mullion grid regardless of height; only buildings tall enough for a
+ * repeating floor line to read as anything but noise also get the mid-bands.
  */
 function addBuildingFacadeBands(map: MapLibreMap): void {
   if (!map.getLayer("building-3d")) return;
@@ -351,29 +525,50 @@ function addBuildingFacadeBands(map: MapLibreMap): void {
     const props = feature.properties ?? {};
     const minHeight = Number(props.render_min_height ?? 0);
     const maxHeight = Number(props.render_height ?? 0);
-    if (!Number.isFinite(maxHeight) || maxHeight - minHeight < CONTEXT_FLOOR_HEIGHT_M * 1.5) {
-      return []; // too short for a floor line to read as anything but noise
-    }
+    // Only a genuinely degenerate/flat footprint (no real wall height at all)
+    // is skipped entirely now — tiny real buildings still get the ground
+    // edge/parapet cap/mullion grid below, just not repeating mid-bands.
+    if (!Number.isFinite(maxHeight) || maxHeight - minHeight < 1) return [];
+
     const bandRing = outsetRing(ring);
     const bands: Feature<Polygon>[] = [];
-    for (
-      let base = minHeight + CONTEXT_FLOOR_HEIGHT_M;
-      base < maxHeight - 0.5;
-      base += CONTEXT_FLOOR_HEIGHT_M
-    ) {
-      bands.push({
-        type: "Feature",
-        properties: {
-          base,
-          top: base + BAND_THICKNESS_M,
-          bandColor: FACADE_BAND_COLOR,
-          bandOpacity: FACADE_BAND_OPACITY,
-        },
-        geometry: { type: "Polygon", coordinates: [bandRing] },
-      });
+    const isTallEnoughForFloorLines = maxHeight - minHeight >= CONTEXT_FLOOR_HEIGHT_M * 1.5;
+
+    if (isTallEnoughForFloorLines) {
+      for (
+        let base = minHeight + CONTEXT_FLOOR_HEIGHT_M;
+        base < maxHeight - 0.5;
+        base += CONTEXT_FLOOR_HEIGHT_M
+      ) {
+        bands.push({
+          type: "Feature",
+          properties: {
+            base,
+            top: base + BAND_THICKNESS_M,
+            bandColor: MID_BAND_COLOR,
+            bandOpacity: MID_BAND_OPACITY,
+          },
+          geometry: { type: "Polygon", coordinates: [bandRing] },
+        });
+      }
     }
-    // Parapet/coping line right at the roof edge, lighter and fully opaque so
-    // it reads as a cap rather than another shadow line.
+
+    // Ground-contact edge: the other "extreme boundary" line, at the
+    // building's own real base. Small buildings that are too short for any
+    // mid-band still get this (and the parapet cap below), so they're no
+    // longer left with literally nothing.
+    bands.push({
+      type: "Feature",
+      properties: {
+        base: minHeight,
+        top: Math.min(minHeight + BAND_THICKNESS_M, maxHeight),
+        bandColor: EXTREME_EDGE_COLOR,
+        bandOpacity: EXTREME_EDGE_OPACITY,
+      },
+      geometry: { type: "Polygon", coordinates: [bandRing] },
+    });
+    // Parapet/coping line right at the roof edge — the roofline stays the
+    // same prominent, dedicated cap color/opacity it already had.
     bands.push({
       type: "Feature",
       properties: {
@@ -384,6 +579,8 @@ function addBuildingFacadeBands(map: MapLibreMap): void {
       },
       geometry: { type: "Polygon", coordinates: [bandRing] },
     });
+
+    bands.push(...mullionRibsForBuilding(bandRing, minHeight, maxHeight));
     return bands;
   }
 
