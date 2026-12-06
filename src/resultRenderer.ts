@@ -76,7 +76,7 @@ export class ResultRenderer {
       id: ENVELOPE_LINE_LAYER,
       type: "line",
       source: ENVELOPE_SOURCE,
-      paint: { "line-color": "#1f4868", "line-width": 1.5, "line-opacity": 0.9 },
+      paint: { "line-color": "#1f4868", "line-width": 3.5, "line-opacity": 0.95 },
     });
 
     // Concept massing: warm putty/sand, solid, with vertical-gradient shading
@@ -103,7 +103,7 @@ export class ResultRenderer {
         id: DESIGN_LINE_LAYER_IDS[i],
         type: "line",
         source: sourceId,
-        paint: { "line-color": "#1c2230", "line-width": 1, "line-opacity": 0.45 },
+        paint: { "line-color": "#1c2230", "line-width": 2.5, "line-opacity": 0.75 },
       });
     });
   }
