@@ -1,12 +1,10 @@
 import "./style.css";
-import { ensureClosedRing } from "../engine/geo/polygonUtils";
 import { projectRing } from "../engine/geo/projection";
 import type { Ring } from "../engine/geo/polygonUtils";
 import { runPipeline } from "../engine/pipeline/runPipeline";
 import type { PipelineError, PipelineResult } from "../engine/pipeline/types";
 import { createDrawing } from "./drawing";
 import { createMap } from "./mapSetup";
-import { PRESETS } from "./presets";
 import { programFormHtml, readProgramFormFromDom, toBuildingProgram } from "./programForm";
 import {
   applyRoadEdgeInputChange,
@@ -16,34 +14,58 @@ import {
 } from "./roadEdgePanel";
 import { errorPanelHtml, ResultRenderer, resultPanelHtml } from "./resultRenderer";
 import { applySmartDefaults, isTouchableField, type TouchedField } from "./smartDefaults";
-import { defaultProgram, initialState, type AppState } from "./state";
+import { initialState, type AppState } from "./state";
 
+// Panel structure, 2026-12-07 feedback (three asks, applied together):
+// 1. Drop the "Deterministic rules engine..." trust-badge line entirely.
+// 2. The zone callout ("Zone badge") moves to the very top of the panel and
+//    is relabeled "Zone Description" rather than reading as the page title.
+// 3. The actual page title isn't zone-specific anymore (that's now the zone
+//    description's own job) — renamed to describe what the tool DOES
+//    (model a plot into a buildable massing), not which zone it's locked to.
+// "Example plots" (a whole prominent section of 4 preset buttons) and the
+// in-flow "New plot" button are both removed from here per the same
+// feedback ("what's the purpose of example plots, can we remove it" / "make
+// New plot a + button, not in this hierarchy") — New plot is now a floating
+// round button over the map itself (see #new-plot-btn's new placement and
+// .fab-new-plot in style.css); the preset data in ./presets.ts is untouched
+// on disk in case example plots are wanted back, just not wired into the UI.
 const appEl = document.querySelector<HTMLDivElement>("#app")!;
 appEl.innerHTML = `
   <div id="map">
     <p class="camera-hint">Left-drag to look around · Right-drag to pan · Scroll to zoom</p>
-  </div>
-  <div id="panel">
-    <h1>พ.3 Buildable Envelope</h1>
-    <p class="trust-badge"><span class="trust-badge-icon" aria-hidden="true">&#9881;</span>Deterministic rules engine — every result traces to a cited clause, not AI-generated.</p>
-    <p class="zone-badge"><span class="zone-badge-swatch" aria-hidden="true"></span><span><strong>Zone พ.3</strong> — city-centre commercial, shown <strong>red</strong> on the Comprehensive Plan's own zoning map (B.E. 2556). This tool always computes against พ.3's rules — it does not detect zone from where you draw. Before relying on a result, confirm your actual plot is coded พ.3 on Bangkok's official zoning map.</span></p>
-    <h2>Draw a plot to begin</h2>
-    <div class="top-bar">
-      <button id="new-plot-btn">New plot</button>
-    </div>
-    <div class="presets-section">
-      <h3>Example plots</h3>
-      <div class="presets-list">
-        ${PRESETS.map(
-          (p) =>
-            `<button type="button" class="preset-btn" data-preset-id="${p.id}" title="${p.description}">${p.label}</button>`,
-        ).join("")}
+    <button id="new-plot-btn" class="fab-new-plot" type="button" title="New plot" aria-label="New plot">+</button>
+    <button id="help-btn" class="fab-help" type="button" title="How to use this" aria-label="How to use this">?</button>
+    <div id="instructions-overlay" class="instructions-overlay" hidden>
+      <div class="instructions-card">
+        <h3>How to use this tool</h3>
+        <ol>
+          <li>Click the <strong>+</strong> button (bottom-right of the map), then click points on the map to draw your plot's outline. Click the first point again to close it. Press <strong>Esc</strong> to cancel a draw in progress.</li>
+          <li>In <strong>Road-facing edges</strong>, tick every edge of your plot that actually borders a street, and enter that road's real width.</li>
+          <li>In <strong>Building program</strong>, pick a building type and set a target height and total floor area.</li>
+          <li>Read the result panel: land area, FAR cap, the binding constraint (what's actually limiting the design), and the full clause-by-clause checklist.</li>
+          <li>Use the checkboxes above to show/hide the legal envelope, the proposed massing, or the zone description, switch between the two concept designs, and use <strong>Show</strong> to hide everything outside your own site.</li>
+        </ol>
+        <button id="instructions-close-btn" type="button">Got it</button>
       </div>
     </div>
+  </div>
+  <button id="panel-toggle-btn" type="button" class="panel-toggle-btn" title="Collapse panel" aria-label="Collapse panel">&#8250;</button>
+  <div id="panel">
+    <p class="zone-badge"><span class="zone-badge-swatch" aria-hidden="true"></span><span><strong>Zone Description:</strong> พ.3, city-centre commercial, shown <strong>red</strong> on the Comprehensive Plan's own zoning map (B.E. 2556). This tool always computes against พ.3's rules, and does not detect zone from where you draw. Before relying on a result, confirm your actual plot is coded พ.3 on Bangkok's official zoning map.</span></p>
+    <h1>Site Massing Studio</h1>
+    <h2>Draw a plot to begin</h2>
+    <button id="frame-plot-btn" type="button" class="frame-plot-btn">Frame plot</button>
     <div class="layer-toggles">
       <label><input type="checkbox" id="toggle-envelope" checked> Legal envelope</label>
       <label><input type="checkbox" id="toggle-design" checked> Concept design massing</label>
-      <label><input type="checkbox" id="toggle-zone-badge" checked> Zone พ.3 identification</label>
+      <label><input type="checkbox" id="toggle-zone-badge" checked> Zone description</label>
+      <label>Show
+        <select id="context-filter">
+          <option value="all">All areas</option>
+          <option value="site">Site only (hide other zones)</option>
+        </select>
+      </label>
       <label>Design
         <select id="design-select">
           <option value="0">Podium Tower</option>
@@ -67,7 +89,7 @@ const resultContentEl = document.querySelector<HTMLDivElement>("#result-content"
 const computeStatusEl = document.querySelector<HTMLSpanElement>("#compute-status")!;
 
 const state: AppState = initialState();
-const { map, setSiteClearance } = createMap(mapEl);
+const { map, setSiteClearance, setContextVisible } = createMap(mapEl);
 // Exposed for manual/automated debugging of camera state (bearing/pitch/zoom)
 // from devtools or a test script — harmless in production, nothing reads it.
 (window as unknown as { __map: typeof map }).__map = map;
@@ -127,7 +149,30 @@ function renderRoadEdges(): void {
     ${roadEdgePanelHtml(state.plotRingLngLat, state.roadEdges)}`;
 }
 
+function framePlot(): void {
+  const ring = state.plotRingLngLat;
+  if (!ring || ring.length < 3) return;
+  let minLng = Infinity, minLat = Infinity, maxLng = -Infinity, maxLat = -Infinity;
+  for (const [lng, lat] of ring) {
+    if (lng < minLng) minLng = lng;
+    if (lng > maxLng) maxLng = lng;
+    if (lat < minLat) minLat = lat;
+    if (lat > maxLat) maxLat = lat;
+  }
+  if (![minLng, minLat, maxLng, maxLat].every(Number.isFinite)) return;
+  const rightInset = Math.min(430, Math.max(48, mapEl.clientWidth * 0.33));
+  map.fitBounds(
+    [[minLng, minLat], [maxLng, maxLat]],
+    {
+      padding: { top: 64, right: rightInset, bottom: 64, left: 64 },
+      maxZoom: 21,
+      duration: 700,
+    },
+  );
+}
+
 function onRingChange(ring: Ring | null): void {
+  const wasEmpty = !state.plotRingLngLat;
   state.plotRingLngLat = ring;
   setSiteClearance(ring);
   if (ring) {
@@ -139,6 +184,7 @@ function onRingChange(ring: Ring | null): void {
   syncSmartDefaults();
   renderRoadEdges();
   scheduleRecompute();
+  if (ring && wasEmpty) framePlot();
 }
 
 async function recompute(): Promise<void> {
@@ -193,47 +239,8 @@ map.on("load", () => {
     drawingController.newPlot();
   });
 
-  document.querySelectorAll<HTMLButtonElement>(".preset-btn").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const preset = PRESETS.find((p) => p.id === btn.getAttribute("data-preset-id"));
-      if (!preset) return;
-
-      // Clearing then re-adding as a real Terra Draw feature (rather than only
-      // writing to `state`) keeps Terra Draw's own internal store in sync, so
-      // "New plot" and vertex-dragging on the loaded preset keep working.
-      // Terra Draw's store rejects features with more than ~9 decimal places
-      // (its default coordinatePrecision) — proj4's UTM round-trip produces
-      // many more, so round before handing coordinates to addFeatures.
-      const round = (n: number) => Math.round(n * 1e8) / 1e8;
-      const closedRing = ensureClosedRing(preset.ringLngLat) as [number, number][];
-
-      drawingController.draw.clear();
-      drawingController.draw.addFeatures([
-        {
-          type: "Feature",
-          id: crypto.randomUUID(),
-          geometry: {
-            type: "Polygon",
-            coordinates: [closedRing.map(([lng, lat]) => [round(lng), round(lat)])],
-          },
-          properties: { mode: "polygon" },
-        },
-      ]);
-      drawingController.draw.setMode("select");
-
-      // The "change" event fired by addFeatures already ran onRingChange via
-      // drawing.ts's listener, which set state.plotRingLngLat and reset
-      // state.roadEdges to defaults — now overlay this preset's actual values.
-      state.roadEdges = preset.roadEdges;
-      state.touchedAdvancedFields = new Set();
-      state.program = { ...defaultProgram(), ...preset.program };
-      syncSmartDefaults();
-      renderRoadEdges();
-      renderProgramForm();
-      scheduleRecompute();
-
-      map.flyTo({ center: preset.centerLngLat, zoom: 17.5 });
-    });
+  document.querySelector<HTMLButtonElement>("#frame-plot-btn")!.addEventListener("click", () => {
+    framePlot();
   });
 
   document.querySelector<HTMLInputElement>("#toggle-envelope")!.addEventListener("change", (e) => {
@@ -247,6 +254,37 @@ map.on("load", () => {
   document.querySelector<HTMLInputElement>("#toggle-zone-badge")!.addEventListener("change", (e) => {
     const badge = document.querySelector<HTMLElement>(".zone-badge");
     if (badge) badge.hidden = !(e.target as HTMLInputElement).checked;
+  });
+  document.querySelector<HTMLSelectElement>("#context-filter")!.addEventListener("change", (e) => {
+    setContextVisible((e.target as HTMLSelectElement).value !== "site");
+  });
+
+  const instructionsOverlay = document.querySelector<HTMLDivElement>("#instructions-overlay")!;
+  function closeInstructions(): void {
+    instructionsOverlay.hidden = true;
+  }
+  document.querySelector<HTMLButtonElement>("#help-btn")!.addEventListener("click", () => {
+    instructionsOverlay.hidden = false;
+  });
+  document.querySelector<HTMLButtonElement>("#instructions-close-btn")!.addEventListener("click", closeInstructions);
+  instructionsOverlay.addEventListener("click", (e) => {
+    if (e.target === instructionsOverlay) closeInstructions();
+  });
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && !instructionsOverlay.hidden) closeInstructions();
+  });
+
+  const panelToggleBtn = document.querySelector<HTMLButtonElement>("#panel-toggle-btn")!;
+  panelToggleBtn.addEventListener("click", () => {
+    const collapsed = appEl.classList.toggle("panel-collapsed");
+    panelToggleBtn.innerHTML = collapsed ? "&#8249;" : "&#8250;";
+    panelToggleBtn.title = collapsed ? "Expand panel" : "Collapse panel";
+    panelToggleBtn.setAttribute("aria-label", panelToggleBtn.title);
+    // The map's own canvas is sized to its container; collapsing/expanding
+    // changes that container's width, so MapLibre needs an explicit resize
+    // (it has no ResizeObserver of its own on the container here) — without
+    // this the map keeps rendering at its old width until the next zoom/pan.
+    setTimeout(() => map.resize(), 200);
   });
   document.querySelector<HTMLSelectElement>("#design-select")!.addEventListener("change", (e) => {
     state.activeDesignIndex = (e.target as HTMLSelectElement).value === "1" ? 1 : 0;

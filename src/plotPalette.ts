@@ -1,20 +1,23 @@
 /**
- * One shared monochromatic violet palette for everything that represents the
+ * One shared monochromatic BLUE palette for everything that represents the
  * drawn plot itself (its outline while drawing/selected, its map boundary
- * line, and its ground plinth) — requested 2026-12-07 to replace a prior mix
- * of the app's orange/rust UI accent (#c1542c, still fine for buttons) and a
- * near-black pad color, which read as three unrelated colors rather than one
- * deliberate scheme.
+ * line, and its ground plinth). History: started as the app's orange/rust UI
+ * accent (#c1542c) for the boundary and near-black for the pad; a 2026-12-07
+ * pass moved both to a violet (#6c5f99); later the same day, feedback said
+ * the orange/blue/black/violet mix across the drawn plot "still looks
+ * terrible" and asked for one blue family instead — light, dark navy, no
+ * black. This is that family, and `style.css`'s own `--color-accent` is
+ * repointed to the same mid-tone so the sidebar's active/selected states
+ * and the map's plot geometry read as one deliberate scheme, not two.
  *
- * Built from one given base (#6c5f99, a muted blue-violet — HSL ~255°, 27%,
- * 49%) by varying LIGHTNESS only (a monochromatic scheme), not introducing
- * new hues: a dark shade recedes as "ground", the given mid-tone carries the
- * primary lines/walls, and a light tint pops forward for interactive
- * accents. Kept deliberately distinct from resultRenderer.ts's own
- * blue-to-violet massing gradient (which leans bluer and is per-floor data,
- * not a flat UI color) — this palette is for the PLOT itself, not the
- * proposed building.
+ * Built by varying LIGHTNESS only within one hue (~215°, a clean mid blue) —
+ * a monochromatic scheme: a very dark navy recedes as "ground", the mid-tone
+ * carries the primary lines/walls, and a light tint pops forward for
+ * interactive accents. Kept deliberately distinct from resultRenderer.ts's
+ * own massing gradient (which goes darker still at its base and lighter at
+ * its top, for an actual "glass catching light" read) — this palette is for
+ * the PLOT itself, not the proposed building.
  */
-export const PLOT_VIOLET = "#6c5f99";
-export const PLOT_VIOLET_DARK = "#2b2640";
-export const PLOT_VIOLET_LIGHT = "#b9aed6";
+export const PLOT_BLUE_DARK = "#16233d";
+export const PLOT_BLUE = "#2f5fb3";
+export const PLOT_BLUE_LIGHT = "#8fb8ea";

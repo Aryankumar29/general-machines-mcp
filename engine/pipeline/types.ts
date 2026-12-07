@@ -59,6 +59,7 @@ export interface PipelineResult {
  */
 export type PipelineError =
   | { type: "invalid-plot-polygon"; selfIntersections: [number, number][] }
+  | { type: "invalid-input"; message: string }
   | { type: "zero-road-facing-edges" }
   | { type: "footprint-infeasible"; classification: ScaleClassification }
   | { type: "envelope-infeasible-at-grade" };

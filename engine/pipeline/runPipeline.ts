@@ -7,9 +7,56 @@ import { buildHeightEnvelope, type TerraceEdgeInfo } from "../envelope/heightEnv
 import { resolveRoadEdges } from "../envelope/roadEdges";
 import { DEFAULT_STEP_HEIGHT_M } from "../envelope/terraceConfig";
 import { readyClipper } from "../geo/offset";
-import { ringArea } from "../geo/polygonUtils";
+import { ensureOpenRing, ringArea } from "../geo/polygonUtils";
 import { validatePolygon } from "../geo/validation";
+import type { BuildingProgram } from "../designs/designTypes";
 import type { DesignChecklist, PipelineError, PipelineInputs, PipelineResult } from "./types";
+
+function invalidInput(message: string): PipelineError {
+  return { type: "invalid-input", message };
+}
+
+function isFiniteNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value);
+}
+
+function isNonNegativeFinite(value: unknown): value is number {
+  return isFiniteNumber(value) && value >= 0;
+}
+
+function validateProgram(program: BuildingProgram): PipelineError | null {
+  if (!program) return invalidInput("Building program is required.");
+  if (!isNonNegativeFinite(program.roadWidthM)) return invalidInput("Governing road width must be a finite number ≥ 0.");
+  if (program.transitDistanceM !== null && !isNonNegativeFinite(program.transitDistanceM)) {
+    return invalidInput("Transit distance must be null or a finite number ≥ 0.");
+  }
+  if (!isNonNegativeFinite(program.providedParkingSpaces)) return invalidInput("Provided parking spaces must be a finite number ≥ 0.");
+  if (!isNonNegativeFinite(program.openSpaceM2)) return invalidInput("Open space must be a finite number ≥ 0.");
+  if (!isNonNegativeFinite(program.permeableOpenSpaceM2)) return invalidInput("Permeable open space must be a finite number ≥ 0.");
+  if (!program.roomLevel || !isNonNegativeFinite(program.roomLevel.typicalRoomFloorAreaM2) || !isNonNegativeFinite(program.roomLevel.typicalOpeningAreaM2)) {
+    return invalidInput("Room-level floor and opening areas must be finite numbers ≥ 0.");
+  }
+  if (program.use === "condo") {
+    const units = program.units ?? 0;
+    if (!isNonNegativeFinite(units) || !Number.isInteger(units)) return invalidInput("Condo units must be an integer ≥ 0.");
+  }
+  if (program.use === "hotel") {
+    const rooms = program.rooms ?? 0;
+    if (!isNonNegativeFinite(rooms) || !Number.isInteger(rooms)) return invalidInput("Hotel rooms must be an integer ≥ 0.");
+  }
+
+  const farBonuses = program.farBonuses ?? {};
+  if (farBonuses.lowIncome && !isNonNegativeFinite(farBonuses.lowIncome.designatedAreaM2)) {
+    return invalidInput("Low-income designated area must be a finite number ≥ 0.");
+  }
+  if (farBonuses.transitParking && !isNonNegativeFinite(farBonuses.transitParking.additionalSpaces)) {
+    return invalidInput("Transit-parking additional spaces must be a finite number ≥ 0.");
+  }
+  if (farBonuses.waterRetention && !isNonNegativeFinite(farBonuses.waterRetention.retentionM3)) {
+    return invalidInput("Water-retention volume must be a finite number ≥ 0.");
+  }
+  return null;
+}
 
 /**
  * The single seam between the engine and the UI. Pure: same inputs always
@@ -25,13 +72,39 @@ import type { DesignChecklist, PipelineError, PipelineInputs, PipelineResult } f
  * road-facing edges, or the setback/envelope stages consuming the whole plot.
  */
 export async function runPipeline(inputs: PipelineInputs): Promise<PipelineResult | PipelineError> {
+  if (!Array.isArray(inputs.plotRing)) return invalidInput("Plot outline must be an array of coordinate pairs.");
+  if (inputs.plotRing.some((pt) => !pt || pt.length < 2 || !isFiniteNumber(pt[0]) || !isFiniteNumber(pt[1]))) {
+    return invalidInput("Every plot coordinate must contain finite longitude/latitude or projected x/y numbers.");
+  }
+  if (!isFiniteNumber(inputs.buildingHeightM) || inputs.buildingHeightM <= 0) {
+    return invalidInput("Target building height must be a finite number greater than 0.");
+  }
+  if (!isFiniteNumber(inputs.declaredGfaM2) || inputs.declaredGfaM2 < 0) {
+    return invalidInput("Declared GFA must be a finite number ≥ 0.");
+  }
+  const programProblem = validateProgram(inputs.program);
+  if (programProblem) return programProblem;
+
   const validation = validatePolygon(inputs.plotRing);
   if (!validation.valid) {
     return { type: "invalid-plot-polygon", selfIntersections: validation.selfIntersections };
   }
 
+  if (!Array.isArray(inputs.roadEdgeInputs)) return invalidInput("Road-edge inputs must be an array.");
   if (!inputs.roadEdgeInputs.some((e) => e.isRoadFacing)) {
     return { type: "zero-road-facing-edges" };
+  }
+
+  const plotEdgeCount = ensureOpenRing(inputs.plotRing).length;
+  if (inputs.roadEdgeInputs.length !== plotEdgeCount) {
+    return invalidInput(
+      `Road-edge count (${inputs.roadEdgeInputs.length}) must match plot edge count (${plotEdgeCount}).`,
+    );
+  }
+  for (const [index, edge] of inputs.roadEdgeInputs.entries()) {
+    if (edge.isRoadFacing && !isNonNegativeFinite(edge.roadWidthM)) {
+      return invalidInput(`Road width on road-facing edge ${index} must be a finite number ≥ 0.`);
+    }
   }
 
   // Idempotent — safe even if the caller already awaited it elsewhere; this
@@ -84,6 +157,22 @@ export async function runPipeline(inputs: PipelineInputs): Promise<PipelineResul
     podiumTower(footprint.footprintRing, envelope.terraces, inputs.program, farCapGfaM2),
     uniformSlab(footprint.footprintRing, envelope.terraces, inputs.program, farCapGfaM2),
   ];
+
+  // A PipelineResult promises concept designs, not two empty shells. Conservatively
+  // reject invalid generated output instead of letting a zero-floor checklist say
+  // FAR/Parking PASS on a design that contains no building.
+  if (
+    designs.length < 2 ||
+    designs.some(
+      (design) =>
+        design.floors.length === 0 ||
+        !isNonNegativeFinite(design.totalGfaM2) ||
+        design.totalGfaM2 <= 0 ||
+        design.floors.some((floor) => !isNonNegativeFinite(floor.areaM2) || floor.areaM2 <= 0),
+    )
+  ) {
+    return invalidInput("No valid positive-floor concept designs could be generated; check height, road widths, road-facing edges, and program.");
+  }
 
   const checklists: DesignChecklist[] = designs.map((design) => ({
     designId: design.id,

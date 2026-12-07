@@ -96,6 +96,22 @@ interface OffsetLine {
   dir: [number, number];
 }
 
+/** True for a convex simple CCW ring (collinear vertices tolerated). */
+function isConvexRing(openRing: Ring, eps = 1e-12): boolean {
+  const n = openRing.length;
+  let sawPositive = false;
+  for (let i = 0; i < n; i++) {
+    const a = openRing[i];
+    const b = openRing[(i + 1) % n];
+    const c = openRing[(i + 2) % n];
+    const cross = (b[0] - a[0]) * (c[1] - b[1]) - (b[1] - a[1]) * (c[0] - b[0]);
+    if (Math.abs(cross) < eps) continue;
+    if (cross < 0) return false;
+    sawPositive = true;
+  }
+  return sawPositive;
+}
+
 /** Intersects two infinite lines given as point + direction. Null if parallel. */
 function intersectLines(a: OffsetLine, b: OffsetLine): [number, number] | null {
   const [px1, py1] = a.point;
@@ -108,6 +124,65 @@ function intersectLines(a: OffsetLine, b: OffsetLine): [number, number] | null {
 
   const t1 = ((px2 - px1) * dy2 - (py2 - py1) * dx2) / denom;
   return [px1 + t1 * dx1, py1 + t1 * dy1];
+}
+
+function clipConvexHalfPlane(
+  poly: [number, number][],
+  pOnBoundary: [number, number],
+  inward: [number, number],
+): [number, number][] {
+  if (poly.length === 0) return [];
+  const output: [number, number][] = [];
+  const signedDist = (pt: [number, number]): number =>
+    inward[0] * (pt[0] - pOnBoundary[0]) + inward[1] * (pt[1] - pOnBoundary[1]);
+
+  let prev = poly[poly.length - 1];
+  let prevDist = signedDist(prev);
+  let prevInside = prevDist >= 0;
+
+  for (const curr of poly) {
+    const currDist = signedDist(curr);
+    const currInside = currDist >= 0;
+    if (currInside !== prevInside) {
+      const denom = prevDist - currDist;
+      if (Math.abs(denom) > 1e-18) {
+        const t = prevDist / denom;
+        output.push([
+          prev[0] + t * (curr[0] - prev[0]),
+          prev[1] + t * (curr[1] - prev[1]),
+        ]);
+      }
+    }
+    if (currInside) output.push([curr[0], curr[1]]);
+    prev = curr;
+    prevDist = currDist;
+    prevInside = currInside;
+  }
+  return output;
+}
+
+/**
+ * Exact inset for convex polygons. The result is original intersected with one
+ * inwardly shifted half-plane per edge. No concave-half-plane issue applies:
+ * on convex input every shifted boundary can constrain the result. Pure double
+ * precision + Sutherland–Hodgman clipping avoids Clipper rounding at events.
+ */
+function convexHalfPlaneInset(openRing: Ring, edgeDistances: number[]): Ring | null {
+  const lines = computeOffsetLines(openRing, edgeDistances);
+  let currentRing: [number, number][] = openRing.map(([x, y]) => [x, y]);
+
+  for (const line of lines) {
+    const inward: [number, number] = [-line.dir[1], line.dir[0]];
+    currentRing = clipConvexHalfPlane(currentRing, line.point, inward);
+    if (currentRing.length < 3) return null;
+  }
+
+  const resultRing = currentRing.filter((pt, i) => {
+    const prev = currentRing[(i - 1 + currentRing.length) % currentRing.length];
+    return Math.hypot(pt[0] - prev[0], pt[1] - prev[1]) > 1e-12;
+  });
+  if (resultRing.length < 3 || Math.abs(ringArea(resultRing)) <= 1e-12) return null;
+  return ensureCCW(resultRing);
 }
 
 /**
@@ -315,6 +390,11 @@ export function offsetPolygonVariableEdges(
         `the number of edges (${openRing.length})`,
     );
   }
+
+  // Convex plots have a simpler provable construction. Keep the established
+  // straight-skeleton path for concave plots, where half-planes that are
+  // irrelevant elsewhere can incorrectly constrain the output.
+  if (isConvexRing(openRing)) return convexHalfPlaneInset(openRing, edgeDistances);
 
   const originalArea = Math.abs(ringArea(openRing));
   const eps = Math.max(1e-6, originalArea * 1e-9);

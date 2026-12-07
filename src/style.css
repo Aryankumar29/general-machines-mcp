@@ -10,12 +10,17 @@
   --color-text-muted: #565f70;
   --color-text-faint: #868d99;
 
-  /* Rust/brick accent — the drawing tool's own color, reused for buttons and
-     active states. Distinct from Anthropic's #d97757. */
-  --color-accent: #c1542c;
-  --color-accent-dark: #8f3d1f;
-  --color-accent-bg: #f7e8e0;
-  --color-accent-border: #dda488;
+  /* Blue accent (2026-12-07, replacing the original rust/brick #c1542c) —
+     the whole drawn plot (boundary, pad, massing gradient; see
+     src/plotPalette.ts) moved to one blue family after feedback that the
+     orange/blue/black/violet mix across the app "looks terrible"; this
+     repoints the sidebar's own active/selected states to the same mid-tone
+     (src/plotPalette.ts's PLOT_BLUE) so the whole product reads as one
+     color story, not an orange UI next to a blue map. */
+  --color-accent: #2f5fb3;
+  --color-accent-dark: #1f3f7a;
+  --color-accent-bg: #e8eef9;
+  --color-accent-border: #aec3e8;
 
   --color-pass: #3f7d5c;
   --color-pass-bg: #e6f0ea;
@@ -59,7 +64,27 @@ body { background: var(--color-bg); }
   font-size: 13px;
   line-height: 1.45;
   color: var(--color-text);
+  transition: width 180ms ease, padding 180ms ease, border-color 180ms ease;
 }
+
+/* Collapsible right-side panel (2026-12-07 feedback) — collapsing shrinks
+   it to zero width rather than just hiding content, so the map gets the
+   full screen; the toggle tab itself (.panel-toggle-btn) stays fixed to the
+   viewport edge so it's reachable either way. */
+#app.panel-collapsed #panel {
+  width: 0; flex-basis: 0; padding: 0; overflow: hidden; border-left-color: transparent;
+}
+.panel-toggle-btn {
+  position: fixed; top: 50%; right: 440px; z-index: 6;
+  transform: translate(50%, -50%);
+  width: 28px; height: 56px; border-radius: var(--radius-sm);
+  border: 1px solid var(--color-border-strong); background: var(--color-panel-bg);
+  color: var(--color-text-muted); cursor: pointer; font-size: 13px;
+  box-shadow: var(--shadow-card);
+  transition: right 180ms ease;
+}
+#app.panel-collapsed .panel-toggle-btn { right: 0; }
+.panel-toggle-btn:hover { color: var(--color-text); }
 
 #panel h1 {
   font-size: 17px;
@@ -96,22 +121,6 @@ body { background: var(--color-bg); }
   gap: 8px;
 }
 
-/* Trust-signal strip: "deterministic rules engine, not AI-generated" */
-.trust-badge {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: 0 0 14px;
-  padding: 7px 10px;
-  background: var(--color-card-bg);
-  border: 1px solid var(--color-border);
-  border-left: 3px solid var(--color-accent);
-  border-radius: var(--radius-sm);
-  font-size: 11.5px;
-  color: var(--color-text-muted);
-}
-.trust-badge-icon { font-size: 12px; flex: 0 0 auto; }
-
 /* Zone-identification strip — feedback 2026-12-07: a client reviewer had no
    way to tell which zone's rules this tool is even computing against. Red
    swatch matches the Comprehensive Plan's own zoning-map color for พ.1-พ.5
@@ -130,6 +139,7 @@ body { background: var(--color-bg); }
   line-height: 1.5;
   color: var(--color-text-muted);
 }
+.zone-badge[hidden] { display: none; }
 .zone-badge-swatch {
   flex: 0 0 auto;
   width: 11px;
@@ -140,16 +150,52 @@ body { background: var(--color-bg); }
 }
 .zone-badge strong { color: var(--color-text); }
 
-.top-bar { display: flex; gap: 8px; margin-bottom: 14px; }
-.top-bar button {
-  padding: 7px 12px; font-size: 12.5px; font-weight: 600; cursor: pointer;
-  border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm);
-  background: var(--color-panel-bg); color: var(--color-text);
-  font-family: var(--font-sans);
-  transition: background-color 120ms ease, border-color 120ms ease;
+/* Floating "+" button over the map itself (2026-12-07 feedback: "New plot"
+   shouldn't sit in the sidebar's own hierarchy) — a round action button,
+   not a text button, bottom-right of the map so it never sits over the
+   camera-hint text or the free-orbit control top-right. */
+.fab-new-plot {
+  position: absolute; z-index: 5; right: 20px; bottom: 20px;
+  width: 52px; height: 52px; border-radius: 50%;
+  border: none; background: var(--color-accent); color: #fff;
+  font-size: 28px; line-height: 1; font-weight: 400; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: 0 2px 6px rgba(22, 35, 61, 0.35), 0 1px 3px rgba(22, 35, 61, 0.25);
+  transition: background-color 120ms ease, transform 120ms ease;
 }
-.top-bar button:hover { background: #eeefe9; border-color: var(--color-text-faint); }
-.top-bar button:active { background: #e3e4dc; }
+.fab-new-plot:hover { background: var(--color-accent-dark); transform: scale(1.05); }
+.fab-new-plot:active { transform: scale(0.97); }
+
+.fab-help {
+  position: absolute; z-index: 5; right: 20px; bottom: 84px;
+  width: 36px; height: 36px; border-radius: 50%;
+  border: 1px solid var(--color-border-strong); background: var(--color-panel-bg);
+  color: var(--color-text-muted); font-size: 15px; font-weight: 650; cursor: pointer;
+  display: flex; align-items: center; justify-content: center;
+  box-shadow: var(--shadow-card);
+}
+.fab-help:hover { color: var(--color-text); }
+
+.instructions-overlay {
+  position: absolute; inset: 0; z-index: 10;
+  background: rgba(22, 35, 61, 0.45);
+  display: flex; align-items: center; justify-content: center;
+}
+.instructions-overlay[hidden] { display: none; }
+.instructions-card {
+  width: min(420px, 90%); max-height: 80%; overflow-y: auto;
+  background: var(--color-panel-bg); border-radius: var(--radius-lg);
+  padding: 20px 22px; box-shadow: 0 8px 24px rgba(22, 35, 61, 0.3);
+}
+.instructions-card h3 { margin: 0 0 12px; font-size: 15px; }
+.instructions-card ol { margin: 0 0 16px; padding-left: 20px; }
+.instructions-card li { margin-bottom: 10px; font-size: 12.5px; line-height: 1.5; color: var(--color-text); }
+.instructions-card li:last-child { margin-bottom: 0; }
+.instructions-card button {
+  padding: 8px 16px; font-size: 12.5px; font-weight: 600; cursor: pointer;
+  border: none; border-radius: var(--radius-sm); background: var(--color-accent); color: #fff;
+}
+.instructions-card button:hover { background: var(--color-accent-dark); }
 
 .layer-toggles {
   display: flex; flex-direction: column; gap: 8px; margin-bottom: 14px;
@@ -163,18 +209,6 @@ body { background: var(--color-bg); }
   border-radius: var(--radius-sm); font-size: 12.5px; background: var(--color-panel-bg);
   color: var(--color-text); font-family: var(--font-sans);
 }
-
-.presets-section { margin-bottom: 14px; }
-.presets-list { display: flex; flex-wrap: wrap; gap: 6px; }
-.preset-btn {
-  padding: 6px 11px; font-size: 12px; font-weight: 600; cursor: pointer;
-  border: 1px solid var(--color-accent-border); border-radius: var(--radius-sm);
-  background: var(--color-accent-bg); color: var(--color-accent-dark);
-  font-family: var(--font-sans);
-  transition: background-color 120ms ease;
-}
-.preset-btn:hover { background: #f1dccd; }
-.preset-btn:active { background: #ecd0bb; }
 
 /* --- Building program form --- */
 
@@ -290,9 +324,10 @@ body { background: var(--color-bg); }
   position: absolute; top: -2px; right: 0;
   font-size: 11px; font-weight: 600; color: var(--color-accent-dark);
   background: var(--color-accent-bg); border: 1px solid var(--color-accent-border);
-  border-radius: 999px; padding: 3px 9px;
+  border-radius: var(--radius-sm); padding: 3px 9px;
   display: inline-flex; align-items: center; gap: 5px;
 }
+.compute-status[hidden] { display: none; }
 .compute-status::before {
   content: ""; width: 7px; height: 7px; border-radius: 50%;
   background: var(--color-accent); animation: pulse 1s ease-in-out infinite;

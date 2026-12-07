@@ -2,7 +2,7 @@ import type { Map as MapLibreMap } from "maplibre-gl";
 import { TerraDraw, TerraDrawPolygonMode, TerraDrawSelectMode } from "terra-draw";
 import { TerraDrawMapLibreGLAdapter } from "terra-draw-maplibre-gl-adapter";
 import { ensureCCW, ensureOpenRing, type Ring } from "../engine/geo/polygonUtils";
-import { PLOT_VIOLET, PLOT_VIOLET_LIGHT } from "./plotPalette";
+import { PLOT_BLUE, PLOT_BLUE_LIGHT } from "./plotPalette";
 
 export interface DrawingController {
   draw: TerraDraw;
@@ -16,13 +16,13 @@ export interface DrawingController {
  * finishing a draw switches to select mode (drag vertices to edit); `newPlot()`
  * clears it to start over, rather than trying to track multiple polygons.
  *
- * Colors (2026-12-07 feedback): the drawing/selection outline and corner
- * markers were the app's own rust accent (#c1542c) — orange, and clashing
- * once the map's own site-boundary line and massing moved to a blue/purple
- * family. Recolored to the same monochromatic violet palette as the rest of
- * the drawn plot (see ./plotPalette.ts) so the whole plot — while drawing,
- * selected, and rendered on the map — reads as one deliberate color story
- * instead of three unrelated accent colors.
+ * Colors (2026-12-07 feedback, two rounds): first the orange/rust accent
+ * (#c1542c) was swapped for a violet to match the map's boundary line; a
+ * second round of feedback said the orange/blue/black/violet mix "still
+ * looks terrible" and asked for one blue family instead. Recolored to the
+ * same monochromatic blue palette as the rest of the drawn plot (see
+ * ./plotPalette.ts) so the whole plot — while drawing, selected, and
+ * rendered on the map — reads as one deliberate color story.
  */
 export function createDrawing(
   map: MapLibreMap,
@@ -33,12 +33,12 @@ export function createDrawing(
     modes: [
       new TerraDrawPolygonMode({
         styles: {
-          fillColor: PLOT_VIOLET,
+          fillColor: PLOT_BLUE,
           fillOpacity: 0.2,
-          outlineColor: PLOT_VIOLET,
+          outlineColor: PLOT_BLUE,
           outlineWidth: 4.5,
           closingPointWidth: 6,
-          closingPointColor: PLOT_VIOLET,
+          closingPointColor: PLOT_BLUE,
           closingPointOutlineColor: "#ffffff",
           closingPointOutlineWidth: 2,
         },
@@ -53,19 +53,19 @@ export function createDrawing(
           },
         },
         styles: {
-          selectedPolygonColor: PLOT_VIOLET,
+          selectedPolygonColor: PLOT_BLUE,
           selectedPolygonFillOpacity: 0.2,
-          selectedPolygonOutlineColor: PLOT_VIOLET,
+          selectedPolygonOutlineColor: PLOT_BLUE,
           selectedPolygonOutlineWidth: 4.5,
           selectionPointWidth: 7,
           selectionPointColor: "#ffffff",
-          selectionPointOutlineColor: PLOT_VIOLET,
+          selectionPointOutlineColor: PLOT_BLUE,
           selectionPointOutlineWidth: 3,
           // Lighter tint (not the old warm peach #dda488) so the midpoint
-          // handle still stands out from the primary violet line without
+          // handle still stands out from the primary line without
           // reintroducing an unrelated hue.
-          midPointColor: PLOT_VIOLET_LIGHT,
-          midPointOutlineColor: PLOT_VIOLET,
+          midPointColor: PLOT_BLUE_LIGHT,
+          midPointOutlineColor: PLOT_BLUE,
           midPointWidth: 5,
         },
       }),
@@ -91,8 +91,23 @@ export function createDrawing(
     onRingChange(extractRing());
   });
 
+  // Feedback (2026-12-07): the polygon-draw cursor was active immediately on
+  // load, before the user asked for it. Starts in "select" mode instead (no
+  // features yet, so this is inert — ordinary pan/zoom, no draw cursor);
+  // "+" (newPlot, below) is the only thing that enters draw mode.
   draw.start();
-  draw.setMode("polygon");
+  draw.setMode("select");
+
+  // Esc cancels an in-progress draw and returns to the same inert idle state
+  // — only while actually in polygon mode, so it doesn't interfere with Esc's
+  // other uses (e.g. browser default) once a plot is finished/selected.
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && draw.getMode() === "polygon") {
+      draw.clear();
+      onRingChange(null);
+      draw.setMode("select");
+    }
+  });
 
   return {
     draw,

@@ -78,13 +78,19 @@ function terracesToGeoJSON(terraces: Terrace[]): FeatureCollection {
 // from a deep indigo-blue base to a vivid violet top, so the gradient is
 // actual per-floor geometry (same floor bands windowBandsForDesign already
 // uses), not a CSS-style fake overlay.
-// Brightened 2026-12-07: the first pass (deep indigo [26,38,107]) read as
-// near-black under the scene's warm, moderate-intensity directional light —
-// confirmed in a screenshot where only the violet top floors were visibly
-// distinct from the dark site pad underneath. Both ends now vivid/saturated
-// enough to never be mistaken for black regardless of lighting.
-const MASSING_BASE_RGB: [number, number, number] = [45, 85, 220]; // vivid cobalt blue, ground floors
-const MASSING_TOP_RGB: [number, number, number] = [172, 62, 232]; // vivid violet-purple, top floors
+// Two rounds of feedback, 2026-12-07: first the deep-indigo-to-violet
+// gradient ([26,38,107] -> [142,45,212]) read as near-black at the base;
+// brightened to a blue-to-violet gradient next; a second round then said the
+// orange/blue/black/violet mix across the whole drawn plot "still looks
+// terrible" and asked for ALL BLUE — light and dark navy shades, no violet,
+// no black. This is a pure blue monochromatic gradient instead: a dark navy
+// base (grounded, structural) rising to a light sky blue top (reads as glass
+// catching light), matching the same family as the plot's own boundary/pad
+// (see ./plotPalette.ts) while staying visually distinct from it (massing
+// goes lighter at the TOP; the plot palette's lightest shade is reserved for
+// small interactive accents, never a large area).
+const MASSING_BASE_RGB: [number, number, number] = [19, 42, 82]; // dark navy, ground floors
+const MASSING_TOP_RGB: [number, number, number] = [160, 200, 240]; // light sky blue, top floors
 
 function lerpRgb(a: [number, number, number], b: [number, number, number], t: number): string {
   const r = Math.round(a[0] + (b[0] - a[0]) * t);
@@ -137,8 +143,12 @@ function outsetRingForWindows(ring: [number, number][]): [number, number][] {
 // glass-tower bucket already used for CONTEXT buildings in mapSetup.ts's
 // recolorContextBuildings, so the subject design's windows are never
 // mistaken for one more context building at a glance.
-const WINDOW_GLASS_COLOR = "#f0b85a";
-const WINDOW_GLASS_OPACITY = 0.68;
+// Changed from a warm amber "lit glass" to a pale icy blue (2026-12-07,
+// second round: "make it all blue") — stays distinguishable from the walls
+// by being much LIGHTER than even the gradient's own top shade, not by a
+// different hue, so the whole massing now reads as one blue family.
+const WINDOW_GLASS_COLOR = "#d7ecfc";
+const WINDOW_GLASS_OPACITY = 0.65;
 
 // There's no single "correct" way to turn a horizontal opening/floor-area
 // ratio into a vertical facade-coverage fraction — MR39 cl.13's ratio is a
@@ -268,15 +278,13 @@ export class ResultRenderer {
       paint: { "line-color": "#1f4868", "line-width": 3.5, "line-opacity": 0.95 },
     });
 
-    // Concept massing: feedback (2026-12-07, paraphrased) was first that the
-    // subject building read as LESS prominent than the muted earth-tone
-    // context buildings around it (fixed by going dark/saturated instead of
-    // the original pale putty/sand), then that the resulting near-black fill
-    // read as flatly black rather than "a building" — now a real per-floor
-    // blue-to-purple gradient (see designToGeoJSON's own MASSING_BASE_RGB/
-    // MASSING_TOP_RGB and lerpRgb) driven by each floor feature's own
-    // "floorColor" property, still unmistakably distinct from both the
-    // muted-earth-tone context buildings and the translucent steel-blue
+    // Concept massing: feedback (2026-12-07, three rounds) went pale putty ->
+    // dark charcoal (too black) -> blue-to-violet (too mismatched with the
+    // rest of the plot's colors) -> now a real per-floor, ALL-BLUE gradient
+    // (see designToGeoJSON's own MASSING_BASE_RGB/MASSING_TOP_RGB and
+    // lerpRgb) driven by each floor feature's own "floorColor" property,
+    // still unmistakably distinct from both the muted-earth-tone context
+    // buildings and the translucent steel-blue
     // "legal envelope" layer. Only one of the two alternative designs is ever
     // visible at once (see renderResult's activeDesignIndex toggle below) so
     // both share one gradient — they're alternative massings of the same
@@ -322,9 +330,9 @@ export class ResultRenderer {
         id: DESIGN_LINE_LAYER_IDS[i],
         type: "line",
         source: sourceId,
-        // Deep indigo ink-line, not pure black — crisp architectural edge
-        // that still reads as part of the blue/purple family above.
-        paint: { "line-color": "#140c2e", "line-width": 3, "line-opacity": 1 },
+        // Dark navy ink-line, not pure black — crisp architectural edge
+        // that still reads as part of the blue family above.
+        paint: { "line-color": "#0d1b33", "line-width": 3, "line-opacity": 1 },
       });
     });
   }
@@ -444,7 +452,7 @@ function groupByCategory(checks: RuleCheck[]): Array<[RuleCategory, RuleCheck[]]
 }
 
 function formatValue(v: number | string | null): string {
-  if (v === null) return "—";
+  if (v === null) return "-";
   if (typeof v === "number") return Number.isInteger(v) ? String(v) : v.toFixed(3);
   return v;
 }
@@ -494,8 +502,8 @@ function bindingConstraintHtml(check: RuleCheck): string {
   const label = CHECK_LABELS[check.id] ?? check.clauseRef;
   const verdict =
     check.status === "FAIL"
-      ? "This rule is currently failing — it gates the design."
-      : "The tightest constraint on this design — the first rule that would fail if it grew further.";
+      ? "This rule is currently failing: it gates the design."
+      : "The tightest constraint on this design: the first rule that would fail if it grew further.";
   return `
     <div class="binding-callout binding-${meta.cls}">
       <div class="binding-kicker">Binding constraint</div>
@@ -509,7 +517,7 @@ function checkRowHtml(check: RuleCheck): string {
   const label = CHECK_LABELS[check.id] ?? check.clauseRef;
   const caveat =
     check.confidence === "estimated"
-      ? `<div class="rule-caveat">⚠ estimated — confirm with a survey.</div>`
+      ? `<div class="rule-caveat">Estimated: confirm with a survey.</div>`
       : "";
   return `
     <div class="rule-check rule-${meta.cls}">
@@ -565,11 +573,15 @@ const ERROR_MESSAGES: Record<PipelineError["type"], (e: PipelineError) => string
     const err = e as { type: "invalid-plot-polygon"; selfIntersections: [number, number][] };
     return `This plot's outline crosses itself at ${err.selfIntersections.length} point(s). Drag its vertices so the outline doesn't cross itself, or clear it and redraw.`;
   },
+  "invalid-input": (e) => {
+    const err = e as { type: "invalid-input"; message: string };
+    return err.message;
+  },
   "zero-road-facing-edges": () =>
     `No edge of this plot is marked as facing a road. Mark at least one edge "Faces road" below before a setback/envelope can be computed.`,
   "footprint-infeasible": (e) => {
     const err = e as { type: "footprint-infeasible"; classification: string };
-    return `The required setbacks (classification: ${err.classification}) consume the entire plot — no buildable footprint remains. Try a larger plot, narrower marked road widths, or check the road-facing edges are correct.`;
+    return `The required setbacks (classification: ${err.classification}) consume the entire plot, leaving no buildable footprint. Try a larger plot, narrower marked road widths, or check the road-facing edges are correct.`;
   },
   "envelope-infeasible-at-grade": () =>
     `Even the ground-level sky-exposure constraint (MR55 cl.44) leaves no buildable area for this plot and road-width combination.`,

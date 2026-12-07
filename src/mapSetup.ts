@@ -1,14 +1,20 @@
 import type { ExpressionSpecification, GeoJSONSource } from "maplibre-gl";
 import { Map as MapLibreMap, setWorkerUrl } from "maplibre-gl";
 import type { Feature, FeatureCollection, Polygon } from "geojson";
-import { booleanIntersects, buffer as turfBuffer, polygon as turfPolygon } from "@turf/turf";
+import {
+  booleanIntersects,
+  buffer as turfBuffer,
+  difference as turfDifference,
+  featureCollection as turfFeatureCollection,
+  polygon as turfPolygon,
+} from "@turf/turf";
 // @ts-expect-error -- Vite's ?worker&url query suffix has no type declaration; this is the
 // exact pattern OpenFreeMap's own quickstart docs (openfreemap.org/quick_start) give for Vite.
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { type CameraDefaultView, FreeOrbitControl } from "./cameraControl";
 import { ensureClosedRing } from "../engine/geo/polygonUtils";
-import { PLOT_VIOLET, PLOT_VIOLET_DARK } from "./plotPalette";
+import { PLOT_BLUE, PLOT_BLUE_DARK } from "./plotPalette";
 
 setWorkerUrl(workerUrl);
 
@@ -45,6 +51,14 @@ export interface MapHandle {
    * see installSiteClearance's own comment for the full reasoning. Pass null to
    * clear (plot removed). */
   setSiteClearance(plotRingLngLat: [number, number][] | null): void;
+  /** "Zone พ.3 only / All areas" filter (2026-12-07, asked repeatedly). There is
+   * no real per-building zoning data in OpenFreeMap's OSM tiles to color-code
+   * by zone honestly, so this doesn't pretend to know which real building is
+   * in which zone — it's the honest version of the same idea: hide every real
+   * context layer (buildings, roads, water, landcover) entirely, leaving only
+   * the drawn site itself (pad/wall/boundary/envelope/massing), vs. showing
+   * the full real surroundings. false = site only, true = all areas. */
+  setContextVisible(visible: boolean): void;
 }
 
 export function createMap(container: HTMLElement): MapHandle {
@@ -75,7 +89,14 @@ export function createMap(container: HTMLElement): MapHandle {
   // type defs, not guessed) is anchor/position/color/intensity — no separate
   // per-layer light config exists, this is map-wide.
   let setSiteClearance: MapHandle["setSiteClearance"] = () => {};
+  const ORIGINAL_STYLE_LAYER_IDS = new Set<string>();
   map.on("style.load", () => {
+    // Captured before any of this file's own addLayer calls below, so the
+    // "all areas" context-visibility filter only ever toggles layers that
+    // came from OpenFreeMap Liberty itself (buildings, roads, water,
+    // landcover, labels) — never the site pad/wall/boundary or the plot's
+    // own result layers added afterwards.
+    for (const layer of map.getStyle()?.layers ?? []) ORIGINAL_STYLE_LAYER_IDS.add(layer.id);
     map.setLight({
       anchor: "map",
       color: "#fff1e0",
@@ -91,9 +112,25 @@ export function createMap(container: HTMLElement): MapHandle {
     setSiteClearance = installSiteClearance(map, bandIdsByBuildingId);
   });
 
+  function setContextVisible(visible: boolean): void {
+    const visibility = visible ? "visible" : "none";
+    for (const layer of map.getStyle()?.layers ?? []) {
+      // Only ever touch layers that were part of the ORIGINAL Liberty style,
+      // or this file's own FACADE_LAYER (floor-bands/mullions/parapet — real
+      // but still decorating CONTEXT buildings, not the subject site) — never
+      // the site pad/wall/boundary or resultRenderer.ts's envelope/design/
+      // window layers, which are the subject site itself and must stay
+      // visible regardless.
+      if (ORIGINAL_STYLE_LAYER_IDS.has(layer.id) || layer.id === FACADE_LAYER) {
+        map.setLayoutProperty(layer.id, "visibility", visibility);
+      }
+    }
+  }
+
   return {
     map,
     setSiteClearance: (ring) => setSiteClearance(ring),
+    setContextVisible,
   };
 }
 
@@ -683,27 +720,55 @@ function addBuildingFacadeBands(map: MapLibreMap): Map<number, number[]> {
 // plot, not an as-built survey of today's occupants.
 // ---------------------------------------------------------------------------
 
-// Widened 2.5 -> 4m (2026-12-07 feedback: plots still read as touching real
-// roads/buildings) — more breathing room between the cleared pad's edge and
+// Widened 2.5 -> 4 -> 6m across two rounds of feedback ("still on the road,
+// still on the pavement, no clear boundary separating it from other
+// buildings") — more breathing room between the cleared pad's edge and
 // whatever real geometry used to be there, so a nearby tower or road reads as
 // clearly separated rather than right at the boundary line.
-const SITE_CLEAR_BUFFER_M = 4;
+const SITE_CLEAR_BUFFER_M = 6;
 /** Exported so resultRenderer.ts's open-space-ring layer can sit its base
  * exactly on top of this pad's surface instead of guessing a matching value. */
 export const SITE_PAD_HEIGHT_M = 0.35;
-// Feedback (2026-12-07): the pad's original near-black (#1f1a16) and the
-// boundary's orange/rust (matching the app's own UI accent) read as two
-// unrelated colors once the drawn plot overall moved to a deliberate violet
-// scheme (see ./plotPalette.ts, shared with drawing.ts's Terra Draw styling).
-// Pad uses the palette's dark shade (recedes as "ground"), boundary uses the
-// given mid-tone (the primary line, same color the drawing tool itself now
-// uses while drawing/selected).
-const SITE_PAD_COLOR = PLOT_VIOLET_DARK;
-const SITE_BOUNDARY_COLOR = PLOT_VIOLET;
+// Feedback (2026-12-07, two rounds): the pad's original near-black
+// (#1f1a16), then a violet (#6c5f99) boundary, both read as mismatched once
+// combined with the rest of the UI. Settled on one blue family (see
+// ./plotPalette.ts, shared with drawing.ts's Terra Draw styling): the pad
+// uses the palette's dark navy shade (recedes as "ground", not black), the
+// boundary uses the mid-tone (the primary line, same color the drawing tool
+// itself uses while drawing/selected) — wider and more opaque than before so
+// the boundary itself reads as an unmistakable edge, not a thin line lost
+// against the pad.
+const SITE_PAD_COLOR = PLOT_BLUE_DARK;
+const SITE_BOUNDARY_COLOR = PLOT_BLUE;
 const SITE_PAD_SOURCE = "site-pad-source";
 const SITE_PAD_LAYER = "site-pad-layer";
 const SITE_BOUNDARY_SOURCE = "site-boundary-source";
 const SITE_BOUNDARY_LAYER = "site-boundary-layer";
+
+// Perimeter hoarding wall — feedback (2026-12-07, repeated across several
+// rounds): even with the flat pad clearing buildings/roads directly under
+// the plot, a real adjacent building just OUTSIDE the clearance buffer (a
+// separately-mapped neighbor, not a fragment of the same OSM way) could
+// still loom into frame from an oblique camera angle, reading as "still
+// touching". Rather than keep chasing per-fragment intersection edge cases,
+// this adds a real, tall, opaque wall right at the buffer's outer edge — the
+// same thing a real Bangkok construction site has (solid perimeter hoarding
+// around an active plot) — which blocks the sightline to anything outside
+// it from any reasonable viewing angle, regardless of what that neighbor's
+// own footprint data looks like. Built the same way as the open-space ring
+// in resultRenderer.ts: an annulus between two buffers of the same base
+// polygon (turf.difference), not a hand-rolled offset.
+const SITE_WALL_SOURCE = "site-wall-source";
+const SITE_WALL_LAYER = "site-wall-layer";
+// 35m fully opaque was the first pass — verified it solved the "touching
+// other buildings" problem completely, but also fully entombed the user's
+// OWN proposed building when its target height was under ~35m (defeats the
+// tool's whole purpose: showing the massing clearly). Lowered to a height
+// that still blocks typical ground-level clutter/low-rise neighbors, and
+// made translucent so even where it's taller than a short proposed design,
+// the massing still reads through rather than being hidden outright.
+const SITE_WALL_HEIGHT_M = 18;
+const SITE_WALL_THICKNESS_M = 1;
 
 type ClearancePolygon = Feature<Polygon | GeoJSON.MultiPolygon>;
 
@@ -761,7 +826,26 @@ function installSiteClearance(
       id: SITE_BOUNDARY_LAYER,
       type: "line",
       source: SITE_BOUNDARY_SOURCE,
-      paint: { "line-color": SITE_BOUNDARY_COLOR, "line-width": 3, "line-opacity": 1 },
+      // Widened 3 -> 5 (2026-12-07 feedback: no clear boundary separating
+      // the plot from its surroundings) so the property line itself is
+      // unmistakable, not just a thin stroke easy to miss against the pad.
+      paint: { "line-color": SITE_BOUNDARY_COLOR, "line-width": 5, "line-opacity": 1 },
+    });
+  }
+  if (!map.getSource(SITE_WALL_SOURCE)) {
+    map.addSource(SITE_WALL_SOURCE, { type: "geojson", data: EMPTY_FC });
+  }
+  if (!map.getLayer(SITE_WALL_LAYER)) {
+    map.addLayer({
+      id: SITE_WALL_LAYER,
+      type: "fill-extrusion",
+      source: SITE_WALL_SOURCE,
+      paint: {
+        "fill-extrusion-base": 0,
+        "fill-extrusion-height": SITE_WALL_HEIGHT_M,
+        "fill-extrusion-color": SITE_BOUNDARY_COLOR,
+        "fill-extrusion-opacity": 0.5,
+      },
     });
   }
 
@@ -800,6 +884,7 @@ function installSiteClearance(
       clearance = null;
       (map.getSource(SITE_PAD_SOURCE) as GeoJSONSource).setData(EMPTY_FC);
       (map.getSource(SITE_BOUNDARY_SOURCE) as GeoJSONSource).setData(EMPTY_FC);
+      (map.getSource(SITE_WALL_SOURCE) as GeoJSONSource).setData(EMPTY_FC);
       refresh();
       return;
     }
@@ -820,6 +905,27 @@ function installSiteClearance(
       features: [
         { type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [closedRing] } },
       ],
+    });
+
+    // Wall footprint: a thin annulus right at the clearance buffer's outer
+    // edge (outer buffer minus a slightly smaller inner buffer of the same
+    // base polygon) — turf.difference can return null/undefined for a
+    // degenerate input, so this falls back to no wall rather than throwing.
+    let wallFeatures: Feature<Polygon | GeoJSON.MultiPolygon>[] = [];
+    try {
+      const innerBuffer = turfBuffer(basePolygon, SITE_CLEAR_BUFFER_M - SITE_WALL_THICKNESS_M, {
+        units: "meters",
+      });
+      if (clearance && innerBuffer) {
+        const band = turfDifference(turfFeatureCollection([clearance, innerBuffer]));
+        if (band) wallFeatures = [{ ...band, properties: {} }];
+      }
+    } catch {
+      wallFeatures = [];
+    }
+    (map.getSource(SITE_WALL_SOURCE) as GeoJSONSource).setData({
+      type: "FeatureCollection",
+      features: wallFeatures,
     });
 
     refresh();
