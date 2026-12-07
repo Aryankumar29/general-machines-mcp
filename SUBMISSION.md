@@ -40,8 +40,6 @@ Next: add the missing MR33 open-space check, auto-suggest road widths from OSM a
 
 ## 4. Transcripts
 
-*[Draft below from session logs — read it over, it should sound like you, not like a report.]*
-
 What the AI missed, and how I caught it: an early planning pass specified the setback/terrace offset as "intersect every edge's half-plane together," calling it robust on concave plots. That's mathematically wrong — an intersection of half-planes is always convex, so it silently collapses a concave (L-shaped) plot instead of correctly insetting it. I caught it by numerically testing the claim before building on it: a test L-shape collapsed to a tiny, unrelated square. Rebuilt it on the correct variable-offset algorithm instead.
 
 Two more real bugs turned up in that same geometry primitive, found by deliberately sweeping a wide range of inputs instead of trusting a few hand-picked cases: one where a large inset could overshoot past the true collapse point and wrongly return a plausible-but-invalid shape instead of reporting "no footprint left"; another where one short, legitimately-collapsing edge next to a long setback edge wrongly rejected an otherwise huge, valid plot. Both are now permanent regression tests.
@@ -54,8 +52,6 @@ The pattern in all four: don't trust a claim (an algorithm, a competitor's numbe
 2. https://github.com/Aryankumar29/general-machines-mcp/blob/master/transcripts/session-2-research-and-planning.md
 
 ## 5. Your setup
-
-*[Draft below — read it over, especially #3 which I left blank since I don't have that number.]*
 
 1. **Tools, models, agents used day to day, and for what.** Claude Code is my main daily driver, for building (including this project) and for automations — product UI screens from Figma/PNG references, venture and market research with citations, and agents built in Python, Streamlit, n8n and Docker on a small VPS (Telegram bots, a Kite/Zerodha trading agent, Notion/Google Sheets syncs). I also use OpenCode as a portable client for the same MCP servers when I need a different environment.
 2. **How you run them: parallel sessions, rules files, skills, MCP servers, automations.** Per-project CLAUDE.md rules files nested under one workspace root, so each project only loads the MCP servers and context it actually needs, enforced by a hook rather than just convention — GitHub, Figma, Notion and Google Workspace are the main ones, plus a security stack (Trivy, Gitleaks, Semgrep) through OpenCode. For anything substantial, I run Claude Code as a main orchestrator that plans, delegates scoped pieces to sub-agents as domain experts, and treats verification as its own separate pass rather than trusting a sub-agent's own "done" claim — that's exactly how this assignment's engine got built and independently bug-checked.
