@@ -10,13 +10,13 @@ https://github.com/Aryankumar29/general-machines-mcp
 
 ## 3. One-pager
 
-### What you understood
+### What I understood
 
 I understood this as a modeling and rendering problem as much as a legal one: turning Bangkok's zoning rules into an actual 3D city model, with enough architecture sense to make the massing believable, built on Claude in a domain I had zero background in, by wiring together existing tools, MCPs and libraries rather than writing everything from scratch. That's basically the brief: a real plot, its road frontage and a building type in; the applicable พ.3 rules, the legal buildable envelope, and two clause-cited pass/fail concept designs out, sited among the real surrounding buildings, updating live as any input changes.
 
 I also understood the risk: AI hallucinates, so I don't trust anything on the first pass. I test against the real source until the output matches what I actually asked for, then decide if it's client-ready. The UX has to carry as much weight as the engine, since the tool only matters if someone who knows nothing about Thai building law can use it. None of that starts with code: understanding the assignment's intricacies came first, every ambiguous call the brief left open got made deliberately and written down, and I stayed harsh on my own output throughout, since going easy on it is how I'd have ended up with something that isn't actually useful.
 
-### What you did, and why
+### What I did, and why
 
 I chose zone พ.3 (city-centre commercial) over ย.9, ย.10 and ย.7 after reading 15 other candidates' public submissions across different zones first, to see what "done properly" actually looks like before committing. พ.3 gave the deepest primary-source-verifiable data, the richest size-gate mechanics to demonstrate, and native support for all four building types. I didn't trust any competitor's citations, so I went to the primary sources myself: the Royal Gazette Comprehensive Plan B.E. 2556, the BMA Building Control Ordinance, Ministerial Regulations 33/39/55, and the current EIA notification, OCR'ing the Thai text directly where needed.
 
@@ -32,7 +32,7 @@ Site data comes from OpenFreeMap's own OSM-derived building and road layers. It 
 
 Known limitations: the Comprehensive Plan's public-open-space FAR bonus doesn't apply to any of the four modeled building types, so it's deliberately not offered rather than risk overclaiming it; a separate site-area open-space minimum for highrise and extra-large buildings isn't implemented yet; road width is entered directly rather than auto-estimated; and fire-lane clearance is surfaced as an info-only "confirm manually" check, since a 2D footprint can't actually certify truck access.
 
-### What's still wrong, and what you'd do next
+### What's still wrong, and what I'd do next
 
 The tool assumes every plot you draw is in zone พ.3 and says so, but it can't check that against where you actually drew it, so that's on the user to confirm against the real zoning map. The example-plot overlap with real buildings and roads took several rounds to fix properly; the fix (a cleared ground pad plus a translucent perimeter wall) is a reasonable visual compromise, not a geometric guarantee for every real-world location. MR33's separate highrise open-space minimum and Overpass-based road-width estimation are both out of scope for this pass.
 
@@ -51,24 +51,24 @@ What ties all four together: I don't trust a claim, an algorithm, a competitor's
 1. https://github.com/Aryankumar29/general-machines-mcp/blob/master/transcripts/session-1-start-assignment.md
 2. https://github.com/Aryankumar29/general-machines-mcp/blob/master/transcripts/session-2-research-and-planning.md
 
-## 5. Your setup
+## 5. My setup
 
 1. **Tools, models, agents used day to day, and for what.** Claude Code is my main daily driver, for building and for automations: product UI screens from Figma/PNG references, market research with citations, and agents in Python, Streamlit, n8n and Docker on a small VPS (Telegram bots, a Kite/Zerodha trading agent, Notion/Google Sheets syncs). OpenCode as a portable client for the same MCP servers in a different environment.
-2. **How you run them: parallel sessions, rules files, skills, MCP servers, automations.** Per-project CLAUDE.md rules files under one workspace root, so each project only loads the MCP servers and context it needs, enforced by a hook rather than convention — GitHub, Figma, Notion and Google Workspace mainly, plus a security stack (Trivy, Gitleaks, Semgrep) through OpenCode. For anything substantial, Claude Code runs as a main orchestrator that plans, delegates scoped pieces to sub-agents as domain experts, and treats verification as its own pass rather than trusting a sub-agent's own "done" claim — exactly how this assignment's engine got built and bug-checked.
-3. **Roughly how many tokens, or how much money, you spend a month.** A Claude Pro subscription that I max out most days, plus free-tier OpenAI and DeepSeek usage that I also run through every few hours, plus a friend's Claude Pro/Max access for overflow. So the hard cash spend is modest (~$20/month on my own Pro plan), but the actual usage volume is well past what one Pro plan covers — closer to running multiple accounts at their limits daily than a single light subscription.
+2. **How I run them: parallel sessions, rules files, skills, MCP servers, automations.** Per-project CLAUDE.md rules files under one workspace root, so each project only loads the MCP servers and context it needs, enforced by a hook rather than convention — GitHub, Figma, Notion and Google Workspace mainly, plus a security stack (Trivy, Gitleaks, Semgrep) through OpenCode. For anything substantial, Claude Code runs as a main orchestrator that plans, delegates scoped pieces to sub-agents as domain experts, and treats verification as its own pass rather than trusting a sub-agent's own "done" claim — exactly how this assignment's engine got built and bug-checked.
+3. **Roughly how many tokens, or how much money, I spend a month.** A Claude Pro subscription that I max out most days, plus free-tier OpenAI and DeepSeek usage that I also run through every few hours, plus a friend's Claude Pro/Max access for overflow. So the hard cash spend is modest (~$20/month on my own Pro plan), but the actual usage volume is well past what one Pro plan covers — closer to running multiple accounts at their limits daily than a single light subscription.
 4. **Most ambitious thing built mostly with AI, with a link, and where AI broke.** This assignment itself — a full Bangkok zoning-rules engine and 3D massing tool built in 48 hours (live: https://general-machines-mcp.vercel.app, repo: https://github.com/Aryankumar29/general-machines-mcp). Where AI broke is the half-plane-intersection algorithm bug described in Part 4 above — I can point to exactly where it went wrong and how I caught it.
-5. **How you get up to speed on a codebase or domain you've never seen.** For this assignment (Thai building law, which I'd never touched) I read 15 other candidates' public submissions across different Bangkok zones first, to see what "done properly" actually looks like before committing to one. Then straight to primary sources — the Royal Gazette Comprehensive Plan, the Ministerial Regulations, OCR'ing the Thai-language EIA notification myself — rather than trusting any secondary summary, with every regulatory number tracing to one file with its exact clause citation.
+5. **How I get up to speed on a codebase or domain I've never seen.** For this assignment (Thai building law, which I'd never touched) I read 15 other candidates' public submissions across different Bangkok zones first, to see what "done properly" actually looks like before committing to one. Then straight to primary sources — the Royal Gazette Comprehensive Plan, the Ministerial Regulations, OCR'ing the Thai-language EIA notification myself — rather than trusting any secondary summary, with every regulatory number tracing to one file with its exact clause citation.
 6. **Experience with 3D, vision, diffusion, local or open-source models.** Most of my hands-on 3D/geospatial work has been on the remote-sensing side — rasterio/GDAL/GeoPandas, NDVI/EVI analysis on Sentinel/Landsat imagery for carbon-MRV work (Verra VM0047 ARR methodology) — closer to vision-on-imagery than graphics. This project was my first real end-to-end dive into interactive 3D web graphics specifically (MapLibre GL's fill-extrusion, Turf.js geometry ops). I haven't worked hands-on with diffusion models or local/open-source model fine-tuning.
 
-## 6. Your best project
+## 6. My best project
 
 Link: Invoice Cockpit — https://github.com/Aryankumar29/invoice-cockpit
 
 Parts that were mine: product scope and direction end to end, same orchestrator role as this assignment — directing the build, making the calls on ambiguous spots, and reviewing every piece rather than accepting a single pass's own claim of "done."
 
-## 7. About you
+## 7. About me
 
-**Who you are.** I'm Aryan Kumar, a 2025 Mechanical Eng. graduate from IIT Bombay, and I spend most of my time building agents and workflows for automations.
+**Who I am.** I'm Aryan Kumar, a 2025 Mechanical Eng. graduate from IIT Bombay, and I spend most of my time building agents and workflows for automations.
 
 I started as an Actuarial Analyst at ICICI Lombard, analysing cohort loss ratios and building claim frequency and severity models in SQL, R and Power BI, which sales used to target healthier segments. I left because I wanted to build products and have ownership. After that I joined Arthum.
 
