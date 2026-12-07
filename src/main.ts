@@ -29,21 +29,32 @@ const appEl = document.querySelector<HTMLDivElement>("#app")!;
 appEl.innerHTML = `
   <div id="map">
     <p class="camera-hint">Left-drag to look around · Right-drag to pan · Scroll to zoom</p>
-    <button id="help-btn" class="fab-help" type="button" title="How to use this" aria-label="How to use this">?</button>
+    <button id="help-btn" class="fab-help" type="button" title="How to start" aria-label="How to start">?</button>
     <div id="instructions-overlay" class="instructions-overlay" hidden>
       <div class="instructions-card">
-        <h3>How to use this tool</h3>
+        <h3>How to start</h3>
         <ol>
-          <li>Press <strong>+ New plot</strong>, then click around your plot. Click the first corner again to close it. Press <strong>Esc</strong> to cancel.</li>
-          <li>Mark which edges face a street and enter each road's width in metres.</li>
-          <li>Choose a building type, height, and total floor area. Check clause results and the binding constraint.</li>
+          <li><strong>Draw.</strong> Press <strong>+ New plot</strong>. Click each corner; click the first corner to close. <strong>Esc</strong> cancels.</li>
+          <li><strong>Set roads.</strong> Tick edges facing a street. Enter the road width in metres.</li>
+          <li><strong>Choose a building.</strong> Set type, height, and total floor area. <em>Advanced</em> holds extra checks.</li>
+          <li><strong>Read results.</strong> Results update live. Check PASS / FAIL, clause references, and the <strong>binding constraint</strong>.</li>
         </ol>
+        <p class="camera-help"><strong>Move around:</strong> left-drag rotate · right-drag pan · scroll zoom. <strong>Frame plot</strong> zooms to your plot; <strong>Reset view</strong> restores the viewing angle.</p>
+        <p class="camera-help"><strong>Show areas</strong> hides other areas; <strong>Design</strong> switches concepts.</p>
         <button id="instructions-close-btn" type="button">Got it</button>
       </div>
     </div>
   </div>
-  <button id="panel-toggle-btn" type="button" class="panel-toggle-btn" title="Collapse panel" aria-label="Collapse panel">&#8250;</button>
+  <button id="panel-toggle-btn" type="button" class="panel-toggle-btn" title="Collapse panel" aria-label="Collapse panel">&#9776;</button>
   <div id="panel">
+    <div class="show-areas-top">
+      <label for="context-filter">Show areas</label>
+      <select id="context-filter">
+        <option value="all">All areas</option>
+        <option value="site">Site only (hide other zones)</option>
+      </select>
+    </div>
+
     <header class="sidebar-header">
       <div class="sidebar-title">
         <h1>Site Massing Studio</h1>
@@ -54,29 +65,12 @@ appEl.innerHTML = `
       </button>
     </header>
 
-    <section class="sidebar-instructions" aria-labelledby="instructions-heading">
-      <h3 id="instructions-heading">How to start</h3>
-      <ol>
-        <li><strong>Draw.</strong> Press <strong>+ New plot</strong>. Click each corner; click the first corner to close. <strong>Esc</strong> cancels.</li>
-        <li><strong>Set roads.</strong> Tick edges facing a street. Enter the road width in metres.</li>
-        <li><strong>Choose a building.</strong> Set type, height, and total floor area. <em>Advanced</em> holds extra checks.</li>
-        <li><strong>Read results.</strong> Results update live. Check PASS / FAIL, clause references, and the <strong>binding constraint</strong>.</li>
-      </ol>
-      <p class="camera-help"><strong>Move around:</strong> left-drag rotate · right-drag pan · scroll zoom. <button id="frame-plot-btn" type="button">Frame plot</button> zooms to your plot; <strong>Reset view</strong> restores the viewing angle.</p>
-      <p class="camera-help"><strong>Show</strong> hides other areas; <strong>Design</strong> switches concepts.</p>
-    </section>
-
     <p class="zone-badge"><span class="zone-badge-swatch" aria-hidden="true"></span><span><strong>Zone พ.3:</strong> city-centre commercial, shown <strong>red</strong> on Bangkok's official zoning map. Confirm your plot is coded พ.3; zone isn't auto-detected.</span></p>
     <div class="layer-toggles">
       <label><input type="checkbox" id="toggle-envelope" checked> Legal envelope</label>
       <label><input type="checkbox" id="toggle-design" checked> Concept design massing</label>
       <label><input type="checkbox" id="toggle-zone-badge" checked> Zone description</label>
-      <label>Show
-        <select id="context-filter">
-          <option value="all">All areas</option>
-          <option value="site">Site only (hide other zones)</option>
-        </select>
-      </label>
+      <button id="frame-plot-btn" type="button" class="frame-plot-btn">Frame plot</button>
       <label>Design
         <select id="design-select">
           <option value="0">Podium Tower</option>
@@ -288,7 +282,6 @@ map.on("load", () => {
   const panelToggleBtn = document.querySelector<HTMLButtonElement>("#panel-toggle-btn")!;
   panelToggleBtn.addEventListener("click", () => {
     const collapsed = appEl.classList.toggle("panel-collapsed");
-    panelToggleBtn.innerHTML = collapsed ? "&#8249;" : "&#8250;";
     panelToggleBtn.title = collapsed ? "Expand panel" : "Collapse panel";
     panelToggleBtn.setAttribute("aria-label", panelToggleBtn.title);
     // The map's own canvas is sized to its container; collapsing/expanding

@@ -52,44 +52,48 @@ body { background: var(--color-bg); }
 
 #app { display: flex; height: 100vh; }
 
-#map { flex: 1 1 auto; position: relative; min-width: 0; }
+#map { flex: 1 1 auto; position: relative; min-width: 0; order: 1; }
 
 #panel {
   width: 384px;
   flex: 0 0 384px;
+  order: 0;
   overflow-y: auto;
   overflow-x: hidden;
   background: #f6f1e8;
-  border-left: 1px solid #d4cbbc;
+  border-right: 1px solid #d4cbbc;
   padding: 14px 14px 28px;
-  font-family: Aptos, Calibri, "Segoe UI", system-ui, sans-serif;
-  font-size: 13px;
+  font-family: "Newsreader", Georgia, serif;
+  font-size: 14px;
   line-height: 1.45;
   color: var(--color-text);
   transition: width 180ms ease, padding 180ms ease, border-color 180ms ease;
 }
 
 #panel h1, #panel h2, #panel h3, #panel h4 {
-  font-family: Aptos, Calibri, "Segoe UI", system-ui, sans-serif;
+  font-family: "Newsreader", Georgia, serif;
 }
+
+/* Apply the sidebar typeface to controls as well as reading text. */
+#panel, #panel * { font-family: "Newsreader", Georgia, serif; }
 
 /* Collapsible right-side panel (2026-12-07 feedback) â€” collapsing shrinks
    it to zero width rather than just hiding content, so the map gets the
    full screen; the toggle tab itself (.panel-toggle-btn) stays fixed to the
    viewport edge so it's reachable either way. */
 #app.panel-collapsed #panel {
-  width: 0; flex-basis: 0; padding: 0; overflow: hidden; border-left-color: transparent;
+  width: 0; flex-basis: 0; padding: 0; overflow: hidden; border-right-color: transparent;
 }
 .panel-toggle-btn {
-  position: fixed; top: 50%; right: 384px; z-index: 6;
-  transform: translate(50%, -50%);
+  position: fixed; top: 50%; left: 384px; right: auto; z-index: 6;
+  transform: translate(-50%, -50%);
   width: 28px; height: 56px; border-radius: var(--radius-sm);
   border: 1px solid var(--color-border-strong); background: var(--color-panel-bg);
   color: var(--color-text-muted); cursor: pointer; font-size: 13px;
   box-shadow: var(--shadow-card);
   transition: right 180ms ease;
 }
-#app.panel-collapsed .panel-toggle-btn { right: 0; }
+#app.panel-collapsed .panel-toggle-btn { left: 14px; right: auto; }
 .panel-toggle-btn:hover { color: var(--color-text); }
 
 #panel h1 {
@@ -155,6 +159,18 @@ body { background: var(--color-bg); }
   background: #b3261e;
 }
 .zone-badge strong { color: var(--color-text); }
+
+.show-areas-top {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  margin: 0 0 12px; padding: 9px 10px;
+  background: #fffaf2; border: 1px solid #e1d6c5; border-radius: var(--radius-md);
+}
+.show-areas-top label { font-size: 12px; font-weight: 750; color: var(--color-text); }
+.show-areas-top select {
+  max-width: 58%; padding: 5px 7px; border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-sm); background: var(--color-panel-bg); color: var(--color-text);
+  font-size: 12px; cursor: pointer;
+}
 
 /* Primary action lives inside the sidebar, with a label as well as a plus. */
 .sidebar-header {
@@ -229,6 +245,7 @@ body { background: var(--color-bg); }
   background: var(--color-panel-bg); border-radius: var(--radius-lg);
   padding: 20px 22px; box-shadow: 0 8px 24px rgba(22, 35, 61, 0.3);
 }
+.instructions-card, .instructions-card * { font-family: "Newsreader", Georgia, serif; }
 .instructions-card h3 { margin: 0 0 12px; font-size: 15px; }
 .instructions-card ol { margin: 0 0 16px; padding-left: 20px; }
 .instructions-card li { margin-bottom: 10px; font-size: 12.5px; line-height: 1.5; color: var(--color-text); }
@@ -520,7 +537,7 @@ body { background: var(--color-bg); }
   #map { flex: 0 0 42%; width: 100%; min-height: 0; }
   #panel {
     width: 100%; flex: 0 0 58%; min-width: 0;
-    border-left: none; border-top: 1px solid #d4cbbc;
+    border-left: none; border-right: none; border-top: 1px solid #d4cbbc;
     padding: 12px; padding-bottom: 24px;
   }
   #app.panel-collapsed #map { flex-basis: 100%; }
