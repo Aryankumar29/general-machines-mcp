@@ -1,11 +1,13 @@
 import type { GeoJSONSource, Map as MapLibreMap } from "maplibre-gl";
 import type { Feature, FeatureCollection, Polygon } from "geojson";
+import { difference as turfDifference, featureCollection as turfFeatureCollection, polygon as turfPolygon } from "@turf/turf";
 import { unprojectRing } from "../engine/geo/projection";
 import { ensureClosedRing, type Ring } from "../engine/geo/polygonUtils";
 import type { ConceptDesign } from "../engine/designs/designTypes";
 import type { Terrace } from "../engine/envelope/terraceConfig";
 import type { DesignChecklist, PipelineError, PipelineResult } from "../engine/pipeline/types";
 import type { RuleCheck } from "../engine/rules/types";
+import { SITE_PAD_HEIGHT_M } from "./mapSetup";
 import { areaWithThaiUnits } from "./thaiUnits";
 
 const ENVELOPE_SOURCE = "envelope-source";
@@ -16,8 +18,35 @@ const DESIGN_FILL_LAYER_IDS = ["design-0-fill-layer", "design-1-fill-layer"] as 
 const DESIGN_LINE_LAYER_IDS = ["design-0-line-layer", "design-1-line-layer"] as const;
 const WINDOW_SOURCE_IDS = ["design-0-window-source", "design-1-window-source"] as const;
 const WINDOW_FILL_LAYER_IDS = ["design-0-window-fill-layer", "design-1-window-fill-layer"] as const;
+const OPEN_SPACE_SOURCE = "open-space-ring-source";
+const OPEN_SPACE_FILL_LAYER = "open-space-ring-fill-layer";
 
 const EMPTY_FC: FeatureCollection = { type: "FeatureCollection", features: [] };
+
+/**
+ * The ring between the drawn plot boundary and the buildable footprint (post
+ * setback) — i.e. the REAL, engine-computed mandatory open-space/setback
+ * margin, not a decorative strip. Feedback (2026-12-07, paraphrased): the
+ * subject plot needs to read as visibly separated from its surroundings, and
+ * show the open-space-ratio margin a building actually has to keep. Both
+ * rings are already closed real geometry (plot from the UI, footprint from
+ * engine/envelope/footprint.ts's own setback offset) — this only computes
+ * their set-difference, never invents a shape. Returns null when the
+ * footprint fills the plot edge-to-edge (e.g. a zero-setback corner cutback
+ * leaves no visible gap) or on any invalid/degenerate input, since turf's
+ * difference can return null for those rather than throw.
+ */
+function openSpaceRingGeoJSON(plotRingLngLat: Ring, footprintRingLngLat: Ring): FeatureCollection {
+  try {
+    const plotPoly = turfPolygon([ensureClosedRing(plotRingLngLat) as number[][]]);
+    const footprintPoly = turfPolygon([ensureClosedRing(footprintRingLngLat) as number[][]]);
+    const diff = turfDifference(turfFeatureCollection([plotPoly, footprintPoly]));
+    if (!diff) return EMPTY_FC;
+    return { type: "FeatureCollection", features: [{ ...diff, properties: {} }] };
+  } catch {
+    return EMPTY_FC;
+  }
+}
 
 function bandsToGeoJSON<T extends { elevationTop: number; ring: Ring }>(
   bands: T[],
@@ -41,8 +70,35 @@ function terracesToGeoJSON(terraces: Terrace[]): FeatureCollection {
   return bandsToGeoJSON(terraces, (b) => ({ level: b.level }));
 }
 
+// Feedback (2026-12-07, paraphrased): the previous near-black massing
+// (#2a2622) read as flatly dark rather than as "a building" — asked instead
+// for a blue/purple gradient applied to the building itself (not just the
+// ground-level "legal envelope" indicator, which was already blue). This
+// computes one real color PER FLOOR, interpolated floor-index/floor-count
+// from a deep indigo-blue base to a vivid violet top, so the gradient is
+// actual per-floor geometry (same floor bands windowBandsForDesign already
+// uses), not a CSS-style fake overlay.
+// Brightened 2026-12-07: the first pass (deep indigo [26,38,107]) read as
+// near-black under the scene's warm, moderate-intensity directional light —
+// confirmed in a screenshot where only the violet top floors were visibly
+// distinct from the dark site pad underneath. Both ends now vivid/saturated
+// enough to never be mistaken for black regardless of lighting.
+const MASSING_BASE_RGB: [number, number, number] = [45, 85, 220]; // vivid cobalt blue, ground floors
+const MASSING_TOP_RGB: [number, number, number] = [172, 62, 232]; // vivid violet-purple, top floors
+
+function lerpRgb(a: [number, number, number], b: [number, number, number], t: number): string {
+  const r = Math.round(a[0] + (b[0] - a[0]) * t);
+  const g = Math.round(a[1] + (b[1] - a[1]) * t);
+  const bl = Math.round(a[2] + (b[2] - a[2]) * t);
+  return `rgb(${r}, ${g}, ${bl})`;
+}
+
 function designToGeoJSON(design: ConceptDesign): FeatureCollection {
-  return bandsToGeoJSON(design.floors, (b) => ({ index: b.index, areaM2: b.areaM2 }));
+  const n = design.floors.length;
+  return bandsToGeoJSON(design.floors, (b) => {
+    const t = n > 1 ? b.index / (n - 1) : 0;
+    return { index: b.index, areaM2: b.areaM2, floorColor: lerpRgb(MASSING_BASE_RGB, MASSING_TOP_RGB, t) };
+  });
 }
 
 // Pushes a ring's vertices radially outward from its own centroid by a fixed
@@ -76,8 +132,13 @@ function outsetRingForWindows(ring: [number, number][]): [number, number][] {
   });
 }
 
-const WINDOW_GLASS_COLOR = "#8fb9d9";
-const WINDOW_GLASS_OPACITY = 0.62;
+// Warm amber "lit glass" against the dark charcoal wall (#2a2622, see
+// ensureLayers' comment) — deliberately the opposite of the cool slate-blue
+// glass-tower bucket already used for CONTEXT buildings in mapSetup.ts's
+// recolorContextBuildings, so the subject design's windows are never
+// mistaken for one more context building at a glance.
+const WINDOW_GLASS_COLOR = "#f0b85a";
+const WINDOW_GLASS_OPACITY = 0.68;
 
 // There's no single "correct" way to turn a horizontal opening/floor-area
 // ratio into a vertical facade-coverage fraction — MR39 cl.13's ratio is a
@@ -164,6 +225,25 @@ export class ResultRenderer {
   ensureLayers(): void {
     const map = this.map;
 
+    // Open-space/setback ring: the real gap between the plot's own legal
+    // boundary and the buildable footprint, in a landscaped green so it
+    // visibly reads as "mandatory open space", not unused slack. Added
+    // before the envelope/massing layers so it sits under them; its own base
+    // sits right on top of mapSetup's "cleared site" pad (same constant,
+    // imported, not duplicated) so there's no z-fighting gap between the two.
+    map.addSource(OPEN_SPACE_SOURCE, { type: "geojson", data: EMPTY_FC });
+    map.addLayer({
+      id: OPEN_SPACE_FILL_LAYER,
+      type: "fill-extrusion",
+      source: OPEN_SPACE_SOURCE,
+      paint: {
+        "fill-extrusion-base": SITE_PAD_HEIGHT_M,
+        "fill-extrusion-height": SITE_PAD_HEIGHT_M + 0.15,
+        "fill-extrusion-color": "#4f7a46",
+        "fill-extrusion-opacity": 0.88,
+      },
+    });
+
     // Legal envelope: translucent steel/blueprint blue fill + a crisp blue
     // outline per terrace — the one semantic color for "what's legally
     // allowed", distinct from the putty of the concept massing and the quiet
@@ -188,12 +268,19 @@ export class ResultRenderer {
       paint: { "line-color": "#1f4868", "line-width": 3.5, "line-opacity": 0.95 },
     });
 
-    // Concept massing: warm putty/sand, solid, with vertical-gradient shading
-    // so each terraced block reads as a real massing study, not a flat tint.
-    // Only one of the two alternative designs is ever visible at once (see
-    // renderResult's activeDesignIndex toggle below) so both share one color
-    // — they're alternative massings of the same concept, not two things
-    // meant to be told apart by color simultaneously.
+    // Concept massing: feedback (2026-12-07, paraphrased) was first that the
+    // subject building read as LESS prominent than the muted earth-tone
+    // context buildings around it (fixed by going dark/saturated instead of
+    // the original pale putty/sand), then that the resulting near-black fill
+    // read as flatly black rather than "a building" — now a real per-floor
+    // blue-to-purple gradient (see designToGeoJSON's own MASSING_BASE_RGB/
+    // MASSING_TOP_RGB and lerpRgb) driven by each floor feature's own
+    // "floorColor" property, still unmistakably distinct from both the
+    // muted-earth-tone context buildings and the translucent steel-blue
+    // "legal envelope" layer. Only one of the two alternative designs is ever
+    // visible at once (see renderResult's activeDesignIndex toggle below) so
+    // both share one gradient — they're alternative massings of the same
+    // concept, not two things meant to be told apart by color simultaneously.
     DESIGN_SOURCE_IDS.forEach((sourceId, i) => {
       map.addSource(sourceId, { type: "geojson", data: EMPTY_FC });
       map.addLayer({
@@ -203,9 +290,13 @@ export class ResultRenderer {
         paint: {
           "fill-extrusion-base": ["get", "base"],
           "fill-extrusion-height": ["get", "top"],
-          "fill-extrusion-color": "#c9b79c",
-          "fill-extrusion-opacity": 0.95,
-          "fill-extrusion-vertical-gradient": true,
+          "fill-extrusion-color": ["get", "floorColor"],
+          "fill-extrusion-opacity": 0.97,
+          // Off (was true): each floor already carries its own real,
+          // distinct floorColor — the automatic top-brighter/base-darker
+          // shading was compounding with an already-dark base color,
+          // which is exactly what made the lower floors read as near-black.
+          "fill-extrusion-vertical-gradient": false,
         },
       });
       // Window bands: real-data-grounded (MR39 cl.13 ventilation ratio, see
@@ -231,7 +322,9 @@ export class ResultRenderer {
         id: DESIGN_LINE_LAYER_IDS[i],
         type: "line",
         source: sourceId,
-        paint: { "line-color": "#1c2230", "line-width": 2.5, "line-opacity": 0.75 },
+        // Deep indigo ink-line, not pure black — crisp architectural edge
+        // that still reads as part of the blue/purple family above.
+        paint: { "line-color": "#140c2e", "line-width": 3, "line-opacity": 1 },
       });
     });
   }
@@ -249,10 +342,17 @@ export class ResultRenderer {
   renderResult(
     result: PipelineResult,
     viewState: { showEnvelope: boolean; showDesign: boolean; activeDesignIndex: 0 | 1 },
+    plotRingLngLat: Ring,
   ): void {
     const map = this.map;
     (map.getSource(ENVELOPE_SOURCE) as GeoJSONSource).setData(
       terracesToGeoJSON(result.envelope.terraces),
+    );
+    const footprintRingLngLat = unprojectRing(
+      ensureClosedRing(result.footprint.ring),
+    ) as [number, number][];
+    (map.getSource(OPEN_SPACE_SOURCE) as GeoJSONSource).setData(
+      openSpaceRingGeoJSON(plotRingLngLat, footprintRingLngLat),
     );
     result.designs.forEach((design, i) => {
       (map.getSource(DESIGN_SOURCE_IDS[i]) as GeoJSONSource).setData(designToGeoJSON(design));
@@ -277,6 +377,7 @@ export class ResultRenderer {
   clear(): void {
     const map = this.map;
     (map.getSource(ENVELOPE_SOURCE) as GeoJSONSource).setData(EMPTY_FC);
+    (map.getSource(OPEN_SPACE_SOURCE) as GeoJSONSource).setData(EMPTY_FC);
     DESIGN_SOURCE_IDS.forEach((id) => (map.getSource(id) as GeoJSONSource).setData(EMPTY_FC));
     WINDOW_SOURCE_IDS.forEach((id) => (map.getSource(id) as GeoJSONSource).setData(EMPTY_FC));
   }

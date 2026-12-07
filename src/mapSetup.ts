@@ -1,11 +1,14 @@
 import type { ExpressionSpecification, GeoJSONSource } from "maplibre-gl";
 import { Map as MapLibreMap, setWorkerUrl } from "maplibre-gl";
 import type { Feature, FeatureCollection, Polygon } from "geojson";
+import { booleanIntersects, buffer as turfBuffer, polygon as turfPolygon } from "@turf/turf";
 // @ts-expect-error -- Vite's ?worker&url query suffix has no type declaration; this is the
 // exact pattern OpenFreeMap's own quickstart docs (openfreemap.org/quick_start) give for Vite.
 import workerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url";
 import "maplibre-gl/dist/maplibre-gl.css";
 import { type CameraDefaultView, FreeOrbitControl } from "./cameraControl";
+import { ensureClosedRing } from "../engine/geo/polygonUtils";
+import { PLOT_VIOLET, PLOT_VIOLET_DARK } from "./plotPalette";
 
 setWorkerUrl(workerUrl);
 
@@ -16,7 +19,11 @@ setWorkerUrl(workerUrl);
 export const OPENFREEMAP_LIBERTY_STYLE = "https://tiles.openfreemap.org/styles/liberty";
 
 /** Phrom Phong, Bangkok — real BTS-station-adjacent CBD coordinates, a plausible พ.3
- * (yellow, low-density residential/mixed) context for a drawn plot. */
+ * context for a drawn plot. Corrected 2026-12-07: พ.3 is a COMMERCIAL zone type
+ * (คำว่า "พ." = พาณิชยกรรม), shown RED on the Comprehensive Plan's own zoning map
+ * (gazette cl. "ที่ดินประเภท พ.๑ ถึง พ.๓ ... กำหนดไว้เป็นสีแดง") — an earlier version of
+ * this comment wrongly said "yellow, low-density residential" (that's the ย. series).
+ * The zone badge in main.ts's panel markup uses this same red. */
 export const BANGKOK_CENTER: [number, number] = [100.5695, 13.7308];
 
 const DEFAULT_PITCH = 56;
@@ -31,7 +38,16 @@ const DEFAULT_BEARING = -17;
  * ground plane starts clipping through tiles above that. */
 const MAX_PITCH = 85;
 
-export function createMap(container: HTMLElement): MapLibreMap {
+export interface MapHandle {
+  map: MapLibreMap;
+  /** Hides any real OSM building/road under the drawn plot (+ a small buffer) and
+   * drops a flat "cleared site" pad + crisp property-boundary line in their place —
+   * see installSiteClearance's own comment for the full reasoning. Pass null to
+   * clear (plot removed). */
+  setSiteClearance(plotRingLngLat: [number, number][] | null): void;
+}
+
+export function createMap(container: HTMLElement): MapHandle {
   const map = new MapLibreMap({
     container,
     style: OPENFREEMAP_LIBERTY_STYLE,
@@ -58,6 +74,7 @@ export function createMap(container: HTMLElement): MapLibreMap {
   // (verified against this project's installed @maplibre/maplibre-gl-style-spec
   // type defs, not guessed) is anchor/position/color/intensity — no separate
   // per-layer light config exists, this is map-wide.
+  let setSiteClearance: MapHandle["setSiteClearance"] = () => {};
   map.on("style.load", () => {
     map.setLight({
       anchor: "map",
@@ -70,10 +87,14 @@ export function createMap(container: HTMLElement): MapLibreMap {
     recolorContextBuildings(map);
     widenRoadsAndDeepenLandscape(map);
     restyleSidewalks(map);
-    addBuildingFacadeBands(map);
+    const bandIdsByBuildingId = addBuildingFacadeBands(map);
+    setSiteClearance = installSiteClearance(map, bandIdsByBuildingId);
   });
 
-  return map;
+  return {
+    map,
+    setSiteClearance: (ring) => setSiteClearance(ring),
+  };
 }
 
 /**
@@ -160,7 +181,16 @@ function recolorContextBuildings(map: MapLibreMap): void {
     "hsl(50, 26%, 73%)", // sandstone / ochre — pastel heritage accent
     "hsl(220, 8%, 58%)", // 5, and fallback for not-yet-assigned features: plain grey concrete
   ]);
-  map.setPaintProperty("building-3d", "fill-extrusion-opacity", 0.85);
+  // "hidden" feature-state is set by installSiteClearance below for any real
+  // building whose footprint falls inside the drawn plot (+ buffer) — fully
+  // transparent rather than filtered out, so no filter-expression churn fights
+  // the colorBucket assignment above.
+  map.setPaintProperty("building-3d", "fill-extrusion-opacity", [
+    "case",
+    ["boolean", ["feature-state", "hidden"], false],
+    0,
+    0.85,
+  ]);
   map.setPaintProperty("building-3d", "fill-extrusion-vertical-gradient", true);
 
   const source = layer.source;
@@ -493,8 +523,9 @@ function mullionRibsForBuilding(
  * mullion grid regardless of height; only buildings tall enough for a
  * repeating floor line to read as anything but noise also get the mid-bands.
  */
-function addBuildingFacadeBands(map: MapLibreMap): void {
-  if (!map.getLayer("building-3d")) return;
+function addBuildingFacadeBands(map: MapLibreMap): Map<number, number[]> {
+  const bandIdsByBuildingId = new Map<number, number[]>();
+  if (!map.getLayer("building-3d")) return bandIdsByBuildingId;
 
   if (!map.getSource(FACADE_SOURCE)) {
     map.addSource(FACADE_SOURCE, {
@@ -511,13 +542,23 @@ function addBuildingFacadeBands(map: MapLibreMap): void {
         "fill-extrusion-base": ["get", "base"],
         "fill-extrusion-height": ["get", "top"],
         "fill-extrusion-color": ["get", "bandColor"],
-        "fill-extrusion-opacity": ["get", "bandOpacity"],
+        // Same hidden-building feature-state as building-3d's own opacity
+        // (set by installSiteClearance) — a hidden building's floor-bands/
+        // mullions/parapet must disappear along with its walls, not float
+        // there on their own once the wall underneath goes transparent.
+        "fill-extrusion-opacity": [
+          "case",
+          ["boolean", ["feature-state", "hidden"], false],
+          0,
+          ["get", "bandOpacity"],
+        ],
       },
     });
   }
 
   const processedIds = new Set<number>();
   const bandFeatures: Feature<Polygon>[] = [];
+  let bandIdCounter = 0;
 
   function bandsForBuilding(feature: GeoJSON.Feature): Feature<Polygon>[] {
     const ring = outerRing(feature.geometry);
@@ -586,7 +627,11 @@ function addBuildingFacadeBands(map: MapLibreMap): void {
 
   // Same reasoning as recolorContextBuildings' assignVisibleBuildingColors:
   // different tiles load as the user pans, so this re-runs on every `idle`;
-  // the Set keeps it cheap by skipping buildings already banded.
+  // the Set keeps it cheap by skipping buildings already banded. Each new
+  // building's bands get this own GeoJSON source's own `id` field (required
+  // for setFeatureState on a geojson source) plus a `buildingId` property, and
+  // bandIdsByBuildingId records which band ids belong to which real building
+  // so installSiteClearance can hide/show them together with the wall.
   function refreshFacadeBands(): void {
     const features = map.queryRenderedFeatures(undefined, { layers: ["building-3d"] });
     let changed = false;
@@ -595,6 +640,14 @@ function addBuildingFacadeBands(map: MapLibreMap): void {
       processedIds.add(feature.id);
       const newBands = bandsForBuilding(feature);
       if (newBands.length) {
+        const ids: number[] = [];
+        for (const band of newBands) {
+          const id = bandIdCounter++;
+          band.id = id;
+          band.properties = { ...band.properties, buildingId: feature.id };
+          ids.push(id);
+        }
+        bandIdsByBuildingId.set(feature.id, ids);
         bandFeatures.push(...newBands);
         changed = true;
       }
@@ -608,4 +661,160 @@ function addBuildingFacadeBands(map: MapLibreMap): void {
   }
   refreshFacadeBands();
   map.on("idle", refreshFacadeBands);
+  return bandIdsByBuildingId;
+}
+
+// ---------------------------------------------------------------------------
+// Site clearance — feedback (2026-12-07, paraphrased): the example plots
+// visibly collide with real OSM roads/buildings in the basemap under them,
+// which isn't something to show a client. The presets' plot coordinates were
+// chosen only to keep the 4 presets apart from EACH OTHER (see presets.ts'
+// own comment) — nothing here ever checked them against the real building/
+// road data in this dense, real Phrom Phong tile set, so some overlap was
+// never actually prevented. Rather than hand-pick "probably empty" real-world
+// coordinates (unverifiable without satellite/survey access this session
+// doesn't have, and still wrong the moment someone draws their own plot
+// anywhere else), this clears the SITE itself: any real building footprint
+// that falls inside the drawn plot (+ a small buffer) is hidden outright
+// (feature-state, same mechanism recolorContextBuildings/addBuildingFacadeBands
+// already use), and a flat "cleared site" pad + crisp property-boundary line
+// stand in for whatever was really there. That's accurate framing for a
+// concept tool anyway — it's showing what's LEGALLY BUILDABLE on a given
+// plot, not an as-built survey of today's occupants.
+// ---------------------------------------------------------------------------
+
+// Widened 2.5 -> 4m (2026-12-07 feedback: plots still read as touching real
+// roads/buildings) — more breathing room between the cleared pad's edge and
+// whatever real geometry used to be there, so a nearby tower or road reads as
+// clearly separated rather than right at the boundary line.
+const SITE_CLEAR_BUFFER_M = 4;
+/** Exported so resultRenderer.ts's open-space-ring layer can sit its base
+ * exactly on top of this pad's surface instead of guessing a matching value. */
+export const SITE_PAD_HEIGHT_M = 0.35;
+const SITE_PAD_COLOR = "#1f1a16"; // near-black warm charcoal — "cleared site", not landscaped yet
+const SITE_BOUNDARY_COLOR = "#c1542c"; // same rust accent the drawing tool itself uses
+const SITE_PAD_SOURCE = "site-pad-source";
+const SITE_PAD_LAYER = "site-pad-layer";
+const SITE_BOUNDARY_SOURCE = "site-boundary-source";
+const SITE_BOUNDARY_LAYER = "site-boundary-layer";
+
+type ClearancePolygon = Feature<Polygon | GeoJSON.MultiPolygon>;
+
+function buildingHiddenByClearance(
+  feature: GeoJSON.Feature,
+  clearance: ClearancePolygon | null,
+): boolean {
+  if (!clearance) return false;
+  try {
+    return booleanIntersects(feature, clearance);
+  } catch {
+    // A handful of tile-clipped fragments are self-intersecting slivers that
+    // trip turf's own robustness checks (not a plot-drawing bug) — treat as
+    // "doesn't intersect" rather than letting one bad fragment throw and skip
+    // every other building's clearance check for this pass.
+    return false;
+  }
+}
+
+/**
+ * Owns the "cleared site" pad + property-boundary line, and hides any real
+ * building (walls + facade bands together) whose footprint falls inside the
+ * drawn plot's clearance buffer. Returns setSiteClearance(ringLngLat), called
+ * from main.ts on every plot change (drawn, edited, preset-loaded, or
+ * cleared). bandIdsByBuildingId comes straight from addBuildingFacadeBands so
+ * a hidden building's bands hide with it instead of floating on their own.
+ */
+function installSiteClearance(
+  map: MapLibreMap,
+  bandIdsByBuildingId: Map<number, number[]>,
+): MapHandle["setSiteClearance"] {
+  const EMPTY_FC: FeatureCollection = { type: "FeatureCollection", features: [] };
+
+  if (!map.getSource(SITE_PAD_SOURCE)) {
+    map.addSource(SITE_PAD_SOURCE, { type: "geojson", data: EMPTY_FC });
+  }
+  if (!map.getLayer(SITE_PAD_LAYER)) {
+    map.addLayer({
+      id: SITE_PAD_LAYER,
+      type: "fill-extrusion",
+      source: SITE_PAD_SOURCE,
+      paint: {
+        "fill-extrusion-base": 0,
+        "fill-extrusion-height": SITE_PAD_HEIGHT_M,
+        "fill-extrusion-color": SITE_PAD_COLOR,
+        "fill-extrusion-opacity": 0.97,
+      },
+    });
+  }
+  if (!map.getSource(SITE_BOUNDARY_SOURCE)) {
+    map.addSource(SITE_BOUNDARY_SOURCE, { type: "geojson", data: EMPTY_FC });
+  }
+  if (!map.getLayer(SITE_BOUNDARY_LAYER)) {
+    map.addLayer({
+      id: SITE_BOUNDARY_LAYER,
+      type: "line",
+      source: SITE_BOUNDARY_SOURCE,
+      paint: { "line-color": SITE_BOUNDARY_COLOR, "line-width": 3, "line-opacity": 1 },
+    });
+  }
+
+  let clearance: ClearancePolygon | null = null;
+  const hiddenBuildingIds = new Set<number>();
+
+  function setBuildingHidden(buildingId: number, hidden: boolean): void {
+    const layer = map.getLayer("building-3d");
+    if (layer) {
+      map.setFeatureState(
+        { source: layer.source, sourceLayer: layer.sourceLayer, id: buildingId },
+        { hidden },
+      );
+    }
+    for (const bandId of bandIdsByBuildingId.get(buildingId) ?? []) {
+      map.setFeatureState({ source: FACADE_SOURCE, id: bandId }, { hidden });
+    }
+  }
+
+  function refresh(): void {
+    const features = map.queryRenderedFeatures(undefined, { layers: ["building-3d"] });
+    for (const feature of features) {
+      if (typeof feature.id !== "number") continue;
+      const shouldHide = buildingHiddenByClearance(feature, clearance);
+      const wasHidden = hiddenBuildingIds.has(feature.id);
+      if (shouldHide === wasHidden) continue;
+      setBuildingHidden(feature.id, shouldHide);
+      if (shouldHide) hiddenBuildingIds.add(feature.id);
+      else hiddenBuildingIds.delete(feature.id);
+    }
+  }
+  map.on("idle", refresh);
+
+  return function setSiteClearance(plotRingLngLat: [number, number][] | null): void {
+    if (!plotRingLngLat || plotRingLngLat.length < 3) {
+      clearance = null;
+      (map.getSource(SITE_PAD_SOURCE) as GeoJSONSource).setData(EMPTY_FC);
+      (map.getSource(SITE_BOUNDARY_SOURCE) as GeoJSONSource).setData(EMPTY_FC);
+      refresh();
+      return;
+    }
+
+    const closedRing = ensureClosedRing(plotRingLngLat) as [number, number][];
+    const basePolygon = turfPolygon([closedRing]);
+    clearance = turfBuffer(basePolygon, SITE_CLEAR_BUFFER_M, { units: "meters" }) ?? null;
+
+    const padRing = clearance ? outerRing(clearance.geometry) : null;
+    (map.getSource(SITE_PAD_SOURCE) as GeoJSONSource).setData({
+      type: "FeatureCollection",
+      features: padRing
+        ? [{ type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [padRing] } }]
+        : [],
+    });
+    (map.getSource(SITE_BOUNDARY_SOURCE) as GeoJSONSource).setData({
+      type: "FeatureCollection",
+      features: [
+        { type: "Feature", properties: {}, geometry: { type: "Polygon", coordinates: [closedRing] } },
+      ],
+    });
+
+    refresh();
+  };
 }

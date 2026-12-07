@@ -26,6 +26,7 @@ appEl.innerHTML = `
   <div id="panel">
     <h1>พ.3 Buildable Envelope</h1>
     <p class="trust-badge"><span class="trust-badge-icon" aria-hidden="true">&#9881;</span>Deterministic rules engine — every result traces to a cited clause, not AI-generated.</p>
+    <p class="zone-badge"><span class="zone-badge-swatch" aria-hidden="true"></span><span><strong>Zone พ.3</strong> — city-centre commercial, shown <strong>red</strong> on the Comprehensive Plan's own zoning map (B.E. 2556). This tool always computes against พ.3's rules — it does not detect zone from where you draw. Before relying on a result, confirm your actual plot is coded พ.3 on Bangkok's official zoning map.</span></p>
     <h2>Draw a plot to begin</h2>
     <div class="top-bar">
       <button id="new-plot-btn">New plot</button>
@@ -42,6 +43,7 @@ appEl.innerHTML = `
     <div class="layer-toggles">
       <label><input type="checkbox" id="toggle-envelope" checked> Legal envelope</label>
       <label><input type="checkbox" id="toggle-design" checked> Concept design massing</label>
+      <label><input type="checkbox" id="toggle-zone-badge" checked> Zone พ.3 identification</label>
       <label>Design
         <select id="design-select">
           <option value="0">Podium Tower</option>
@@ -65,7 +67,7 @@ const resultContentEl = document.querySelector<HTMLDivElement>("#result-content"
 const computeStatusEl = document.querySelector<HTMLSpanElement>("#compute-status")!;
 
 const state: AppState = initialState();
-const map = createMap(mapEl);
+const { map, setSiteClearance } = createMap(mapEl);
 // Exposed for manual/automated debugging of camera state (bearing/pitch/zoom)
 // from devtools or a test script — harmless in production, nothing reads it.
 (window as unknown as { __map: typeof map }).__map = map;
@@ -127,6 +129,7 @@ function renderRoadEdges(): void {
 
 function onRingChange(ring: Ring | null): void {
   state.plotRingLngLat = ring;
+  setSiteClearance(ring);
   if (ring) {
     state.roadEdges = realignRoadEdges(ring, state.roadEdges);
   } else {
@@ -167,11 +170,15 @@ async function recompute(): Promise<void> {
   }
 
   const pipelineResult = result as PipelineResult;
-  renderer.renderResult(pipelineResult, {
-    showEnvelope: state.showEnvelope,
-    showDesign: state.showDesign,
-    activeDesignIndex: state.activeDesignIndex,
-  });
+  renderer.renderResult(
+    pipelineResult,
+    {
+      showEnvelope: state.showEnvelope,
+      showDesign: state.showDesign,
+      activeDesignIndex: state.activeDesignIndex,
+    },
+    state.plotRingLngLat,
+  );
   resultContentEl.innerHTML = resultPanelHtml(pipelineResult);
 }
 
@@ -236,6 +243,10 @@ map.on("load", () => {
   document.querySelector<HTMLInputElement>("#toggle-design")!.addEventListener("change", (e) => {
     state.showDesign = (e.target as HTMLInputElement).checked;
     scheduleRecompute();
+  });
+  document.querySelector<HTMLInputElement>("#toggle-zone-badge")!.addEventListener("change", (e) => {
+    const badge = document.querySelector<HTMLElement>(".zone-badge");
+    if (badge) badge.hidden = !(e.target as HTMLInputElement).checked;
   });
   document.querySelector<HTMLSelectElement>("#design-select")!.addEventListener("change", (e) => {
     state.activeDesignIndex = (e.target as HTMLSelectElement).value === "1" ? 1 : 0;

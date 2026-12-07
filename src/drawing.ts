@@ -2,6 +2,7 @@ import type { Map as MapLibreMap } from "maplibre-gl";
 import { TerraDraw, TerraDrawPolygonMode, TerraDrawSelectMode } from "terra-draw";
 import { TerraDrawMapLibreGLAdapter } from "terra-draw-maplibre-gl-adapter";
 import { ensureCCW, ensureOpenRing, type Ring } from "../engine/geo/polygonUtils";
+import { PLOT_VIOLET, PLOT_VIOLET_LIGHT } from "./plotPalette";
 
 export interface DrawingController {
   draw: TerraDraw;
@@ -14,6 +15,14 @@ export interface DrawingController {
  * "maximally defined polygon" requirement. Only one plot exists at a time —
  * finishing a draw switches to select mode (drag vertices to edit); `newPlot()`
  * clears it to start over, rather than trying to track multiple polygons.
+ *
+ * Colors (2026-12-07 feedback): the drawing/selection outline and corner
+ * markers were the app's own rust accent (#c1542c) — orange, and clashing
+ * once the map's own site-boundary line and massing moved to a blue/purple
+ * family. Recolored to the same monochromatic violet palette as the rest of
+ * the drawn plot (see ./plotPalette.ts) so the whole plot — while drawing,
+ * selected, and rendered on the map — reads as one deliberate color story
+ * instead of three unrelated accent colors.
  */
 export function createDrawing(
   map: MapLibreMap,
@@ -24,12 +33,12 @@ export function createDrawing(
     modes: [
       new TerraDrawPolygonMode({
         styles: {
-          fillColor: "#c1542c",
+          fillColor: PLOT_VIOLET,
           fillOpacity: 0.2,
-          outlineColor: "#c1542c",
+          outlineColor: PLOT_VIOLET,
           outlineWidth: 4.5,
           closingPointWidth: 6,
-          closingPointColor: "#c1542c",
+          closingPointColor: PLOT_VIOLET,
           closingPointOutlineColor: "#ffffff",
           closingPointOutlineWidth: 2,
         },
@@ -44,16 +53,19 @@ export function createDrawing(
           },
         },
         styles: {
-          selectedPolygonColor: "#c1542c",
+          selectedPolygonColor: PLOT_VIOLET,
           selectedPolygonFillOpacity: 0.2,
-          selectedPolygonOutlineColor: "#c1542c",
+          selectedPolygonOutlineColor: PLOT_VIOLET,
           selectedPolygonOutlineWidth: 4.5,
           selectionPointWidth: 7,
           selectionPointColor: "#ffffff",
-          selectionPointOutlineColor: "#c1542c",
+          selectionPointOutlineColor: PLOT_VIOLET,
           selectionPointOutlineWidth: 3,
-          midPointColor: "#dda488",
-          midPointOutlineColor: "#c1542c",
+          // Lighter tint (not the old warm peach #dda488) so the midpoint
+          // handle still stands out from the primary violet line without
+          // reintroducing an unrelated hue.
+          midPointColor: PLOT_VIOLET_LIGHT,
+          midPointOutlineColor: PLOT_VIOLET,
           midPointWidth: 5,
         },
       }),
