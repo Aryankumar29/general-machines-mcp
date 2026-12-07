@@ -23,28 +23,20 @@ import { initialState, type AppState } from "./state";
 // 3. The actual page title isn't zone-specific anymore (that's now the zone
 //    description's own job) — renamed to describe what the tool DOES
 //    (model a plot into a buildable massing), not which zone it's locked to.
-// "Example plots" (a whole prominent section of 4 preset buttons) and the
-// in-flow "New plot" button are both removed from here per the same
-// feedback ("what's the purpose of example plots, can we remove it" / "make
-// New plot a + button, not in this hierarchy") — New plot is now a floating
-// round button over the map itself (see #new-plot-btn's new placement and
-// .fab-new-plot in style.css); the preset data in ./presets.ts is untouched
-// on disk in case example plots are wanted back, just not wired into the UI.
+// The + New plot action and short instructions live inside the sidebar so
+// first-time users can find both without scanning the map or another panel.
 const appEl = document.querySelector<HTMLDivElement>("#app")!;
 appEl.innerHTML = `
   <div id="map">
     <p class="camera-hint">Left-drag to look around · Right-drag to pan · Scroll to zoom</p>
-    <button id="new-plot-btn" class="fab-new-plot" type="button" title="New plot" aria-label="New plot">+</button>
     <button id="help-btn" class="fab-help" type="button" title="How to use this" aria-label="How to use this">?</button>
     <div id="instructions-overlay" class="instructions-overlay" hidden>
       <div class="instructions-card">
         <h3>How to use this tool</h3>
         <ol>
-          <li>Click the <strong>+</strong> button (bottom-right of the map), then click points on the map to draw your plot's outline. Click the first point again to close it. Press <strong>Esc</strong> to cancel a draw in progress.</li>
-          <li>In <strong>Road-facing edges</strong>, tick every edge of your plot that actually borders a street, and enter that road's real width.</li>
-          <li>In <strong>Building program</strong>, pick a building type and set a target height and total floor area.</li>
-          <li>Read the result panel: land area, FAR cap, the binding constraint (what's actually limiting the design), and the full clause-by-clause checklist.</li>
-          <li>Use the checkboxes above to show/hide the legal envelope, the proposed massing, or the zone description, switch between the two concept designs, and use <strong>Show</strong> to hide everything outside your own site.</li>
+          <li>Press <strong>+ New plot</strong>, then click around your plot. Click the first corner again to close it. Press <strong>Esc</strong> to cancel.</li>
+          <li>Mark which edges face a street and enter each road's width in metres.</li>
+          <li>Choose a building type, height, and total floor area. Check clause results and the binding constraint.</li>
         </ol>
         <button id="instructions-close-btn" type="button">Got it</button>
       </div>
@@ -52,10 +44,29 @@ appEl.innerHTML = `
   </div>
   <button id="panel-toggle-btn" type="button" class="panel-toggle-btn" title="Collapse panel" aria-label="Collapse panel">&#8250;</button>
   <div id="panel">
-    <p class="zone-badge"><span class="zone-badge-swatch" aria-hidden="true"></span><span><strong>Zone Description:</strong> พ.3, city-centre commercial, shown <strong>red</strong> on the Comprehensive Plan's own zoning map (B.E. 2556). This tool always computes against พ.3's rules, and does not detect zone from where you draw. Before relying on a result, confirm your actual plot is coded พ.3 on Bangkok's official zoning map.</span></p>
-    <h1>Site Massing Studio</h1>
-    <h2>Draw a plot to begin</h2>
-    <button id="frame-plot-btn" type="button" class="frame-plot-btn">Frame plot</button>
+    <header class="sidebar-header">
+      <div class="sidebar-title">
+        <h1>Site Massing Studio</h1>
+        <h2>See what you can build on your Bangkok plot.</h2>
+      </div>
+      <button id="new-plot-btn" class="fab-new-plot" type="button" title="New plot" aria-label="New plot">
+        <span aria-hidden="true">+</span><span>New plot</span>
+      </button>
+    </header>
+
+    <section class="sidebar-instructions" aria-labelledby="instructions-heading">
+      <h3 id="instructions-heading">How to start</h3>
+      <ol>
+        <li><strong>Draw.</strong> Press <strong>+ New plot</strong>. Click each corner; click the first corner to close. <strong>Esc</strong> cancels.</li>
+        <li><strong>Set roads.</strong> Tick edges facing a street. Enter the road width in metres.</li>
+        <li><strong>Choose a building.</strong> Set type, height, and total floor area. <em>Advanced</em> holds extra checks.</li>
+        <li><strong>Read results.</strong> Results update live. Check PASS / FAIL, clause references, and the <strong>binding constraint</strong>.</li>
+      </ol>
+      <p class="camera-help"><strong>Move around:</strong> left-drag rotate · right-drag pan · scroll zoom. <button id="frame-plot-btn" type="button">Frame plot</button> zooms to your plot; <strong>Reset view</strong> restores the viewing angle.</p>
+      <p class="camera-help"><strong>Show</strong> hides other areas; <strong>Design</strong> switches concepts.</p>
+    </section>
+
+    <p class="zone-badge"><span class="zone-badge-swatch" aria-hidden="true"></span><span><strong>Zone พ.3:</strong> city-centre commercial, shown <strong>red</strong> on Bangkok's official zoning map. Confirm your plot is coded พ.3; zone isn't auto-detected.</span></p>
     <div class="layer-toggles">
       <label><input type="checkbox" id="toggle-envelope" checked> Legal envelope</label>
       <label><input type="checkbox" id="toggle-design" checked> Concept design massing</label>

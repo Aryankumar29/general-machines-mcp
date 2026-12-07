@@ -1,5 +1,5 @@
 :root {
-  /* Drafting-paper surface + ink — architectural site-plan vernacular, not a
+  /* Drafting-paper surface + ink â€” architectural site-plan vernacular, not a
      consumer map app or generic SaaS gray. */
   --color-bg: #f3f4f1;
   --color-panel-bg: #fcfcfb;
@@ -10,7 +10,7 @@
   --color-text-muted: #565f70;
   --color-text-faint: #868d99;
 
-  /* Blue accent (2026-12-07, replacing the original rust/brick #c1542c) —
+  /* Blue accent (2026-12-07, replacing the original rust/brick #c1542c) â€”
      the whole drawn plot (boundary, pad, massing gradient; see
      src/plotPalette.ts) moved to one blue family after feedback that the
      orange/blue/black/violet mix across the app "looks terrible"; this
@@ -55,19 +55,25 @@ body { background: var(--color-bg); }
 #map { flex: 1 1 auto; position: relative; min-width: 0; }
 
 #panel {
-  width: 440px;
-  flex: 0 0 440px;
+  width: 384px;
+  flex: 0 0 384px;
   overflow-y: auto;
-  background: var(--color-bg);
-  border-left: 1px solid var(--color-border);
-  padding: 18px 18px 32px;
+  overflow-x: hidden;
+  background: #f6f1e8;
+  border-left: 1px solid #d4cbbc;
+  padding: 14px 14px 28px;
+  font-family: Aptos, Calibri, "Segoe UI", system-ui, sans-serif;
   font-size: 13px;
   line-height: 1.45;
   color: var(--color-text);
   transition: width 180ms ease, padding 180ms ease, border-color 180ms ease;
 }
 
-/* Collapsible right-side panel (2026-12-07 feedback) — collapsing shrinks
+#panel h1, #panel h2, #panel h3, #panel h4 {
+  font-family: Aptos, Calibri, "Segoe UI", system-ui, sans-serif;
+}
+
+/* Collapsible right-side panel (2026-12-07 feedback) â€” collapsing shrinks
    it to zero width rather than just hiding content, so the map gets the
    full screen; the toggle tab itself (.panel-toggle-btn) stays fixed to the
    viewport edge so it's reachable either way. */
@@ -75,7 +81,7 @@ body { background: var(--color-bg); }
   width: 0; flex-basis: 0; padding: 0; overflow: hidden; border-left-color: transparent;
 }
 .panel-toggle-btn {
-  position: fixed; top: 50%; right: 440px; z-index: 6;
+  position: fixed; top: 50%; right: 384px; z-index: 6;
   transform: translate(50%, -50%);
   width: 28px; height: 56px; border-radius: var(--radius-sm);
   border: 1px solid var(--color-border-strong); background: var(--color-panel-bg);
@@ -121,9 +127,9 @@ body { background: var(--color-bg); }
   gap: 8px;
 }
 
-/* Zone-identification strip — feedback 2026-12-07: a client reviewer had no
+/* Zone-identification strip â€” feedback 2026-12-07: a client reviewer had no
    way to tell which zone's rules this tool is even computing against. Red
-   swatch matches the Comprehensive Plan's own zoning-map color for พ.1-พ.5
+   swatch matches the Comprehensive Plan's own zoning-map color for à¸ž.1-à¸ž.5
    (commercial), not decorative. */
 .zone-badge {
   display: flex;
@@ -150,21 +156,57 @@ body { background: var(--color-bg); }
 }
 .zone-badge strong { color: var(--color-text); }
 
-/* Floating "+" button over the map itself (2026-12-07 feedback: "New plot"
-   shouldn't sit in the sidebar's own hierarchy) — a round action button,
-   not a text button, bottom-right of the map so it never sits over the
-   camera-hint text or the free-orbit control top-right. */
-.fab-new-plot {
-  position: absolute; z-index: 5; right: 20px; bottom: 20px;
-  width: 52px; height: 52px; border-radius: 50%;
-  border: none; background: var(--color-accent); color: #fff;
-  font-size: 28px; line-height: 1; font-weight: 400; cursor: pointer;
-  display: flex; align-items: center; justify-content: center;
-  box-shadow: 0 2px 6px rgba(22, 35, 61, 0.35), 0 1px 3px rgba(22, 35, 61, 0.25);
-  transition: background-color 120ms ease, transform 120ms ease;
+/* Primary action lives inside the sidebar, with a label as well as a plus. */
+.sidebar-header {
+  display: flex; align-items: flex-start; justify-content: space-between;
+  gap: 10px; margin: 0 0 12px; padding: 0 0 12px;
+  border-bottom: 1px solid #d8cfbf;
 }
-.fab-new-plot:hover { background: var(--color-accent-dark); transform: scale(1.05); }
-.fab-new-plot:active { transform: scale(0.97); }
+.sidebar-title { min-width: 0; }
+.sidebar-header h1 { margin-bottom: 3px; }
+.sidebar-header h2 { margin-bottom: 0; }
+.fab-new-plot {
+  flex: 0 0 auto; position: static; z-index: auto;
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 38px; width: auto; height: auto; padding: 8px 10px;
+  border: 1px solid var(--color-accent-dark); border-radius: var(--radius-md);
+  background: var(--color-accent); color: #fff;
+  font-family: inherit; font-size: 12px; line-height: 1.1; font-weight: 750;
+  cursor: pointer; box-shadow: var(--shadow-card); transform: none;
+  transition: background-color 120ms ease;
+}
+.fab-new-plot span[aria-hidden="true"] { font-size: 17px; line-height: 0.8; }
+.fab-new-plot:hover { background: var(--color-accent-dark); color: #fff; transform: none; }
+.fab-new-plot:active { transform: scale(0.98); }
+
+.sidebar-instructions {
+  margin: 0 0 12px; padding: 10px 11px;
+  background: #fffaf2; border: 1px solid #e1d6c5; border-radius: var(--radius-md);
+}
+.sidebar-instructions h3 {
+  margin: 0 0 8px; padding: 0; border-left: none;
+  font-size: 12.5px; font-weight: 750; color: var(--color-text);
+}
+.sidebar-instructions ol { margin: 0; padding-left: 18px; }
+.sidebar-instructions li { margin: 0 0 6px; font-size: 11.5px; line-height: 1.42; }
+.sidebar-instructions li:last-child { margin-bottom: 0; }
+.camera-help {
+  margin: 8px 0 0; padding-top: 8px; border-top: 1px solid #e6dccc;
+  color: var(--color-text-muted); font-size: 11px; line-height: 1.42;
+}
+.camera-help + .camera-help { margin-top: 6px; padding-top: 0; border-top: none; }
+.camera-help button {
+  display: inline; margin: 0 3px; padding: 3px 7px;
+  border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm);
+  background: var(--color-panel-bg); color: var(--color-accent-dark);
+  font: inherit; font-weight: 700; cursor: pointer;
+}
+.frame-plot-btn {
+  min-height: 32px; margin: 4px 0; padding: 5px 9px;
+  border: 1px solid var(--color-border-strong); border-radius: var(--radius-sm);
+  background: var(--color-panel-bg); color: var(--color-accent-dark);
+  font: inherit; font-weight: 700; cursor: pointer;
+}
 
 .fab-help {
   position: absolute; z-index: 5; right: 20px; bottom: 84px;
@@ -243,7 +285,7 @@ body { background: var(--color-bg); }
 .field-hint:last-child { margin-bottom: 0; }
 .road-intro-hint { margin: -4px 0 10px; }
 
-/* Building-type segmented selector — a visual 4-way choice, not a buried select. */
+/* Building-type segmented selector â€” a visual 4-way choice, not a buried select. */
 .use-selector-group { padding: 8px; }
 .use-selector { display: flex; gap: 0; border: 1px solid var(--color-border-strong); border-radius: var(--radius-md); overflow: hidden; }
 .use-option {
@@ -258,7 +300,7 @@ body { background: var(--color-bg); }
 .use-option.active { background: var(--color-accent); color: #fff; }
 .use-option.active:hover { background: var(--color-accent); }
 
-/* Advanced disclosure — de-emphasized relative to Essentials: flatter surface,
+/* Advanced disclosure â€” de-emphasized relative to Essentials: flatter surface,
    no card shadow, quieter border, so the eye reads it as secondary. */
 .advanced-disclosure {
   margin-bottom: 14px; border: 1px solid var(--color-border); border-radius: var(--radius-md);
@@ -289,7 +331,7 @@ body { background: var(--color-bg); }
 .advanced-field label.checkbox input { width: auto; margin: 0; }
 .advanced-field-label { font-size: 12px; font-weight: 650; color: var(--color-text); margin-bottom: 4px; }
 
-/* Nested FAR-bonus disclosure — further de-emphasized within Advanced (rare pathways). */
+/* Nested FAR-bonus disclosure â€” further de-emphasized within Advanced (rare pathways). */
 .far-bonus-disclosure {
   margin-top: 4px; border: 1px dashed var(--color-border-strong); border-radius: var(--radius-sm);
   background: transparent;
@@ -380,7 +422,7 @@ body { background: var(--color-bg); }
 .binding-pass { border-left-color: var(--color-accent); background: var(--color-accent-bg); }
 .binding-pass .binding-kicker { color: var(--color-accent-dark); }
 
-/* Category grouping — sentence case with a left accent rule, not a shouty
+/* Category grouping â€” sentence case with a left accent rule, not a shouty
    tracked-out all-caps label. */
 .rule-category { margin-bottom: 10px; }
 .rule-category:last-child { margin-bottom: 0; }
@@ -428,24 +470,28 @@ body { background: var(--color-bg); }
 .pipeline-error p { margin: 0; font-size: 12.5px; color: var(--color-text); line-height: 1.5; }
 
 /* --- Map camera control: one button, cursor does everything else --- */
-.reset-view-control { background: var(--color-panel-bg); }
-.reset-view-control button {
-  display: block;
-  padding: 7px 10px;
-  font-size: 11.5px;
-  font-weight: 650;
-  font-family: var(--font-sans);
-  white-space: nowrap;
-  color: var(--color-text);
-  background: var(--color-panel-bg);
-  border: none;
-  cursor: pointer;
-  transition: background-color 120ms ease;
+.maplibregl-ctrl-group.reset-view-control {
+  background: transparent; border: none; overflow: hidden;
+  margin: 8px; padding: 0; border-radius: var(--radius-md);
+  box-shadow: 0 2px 6px rgba(22, 35, 61, 0.28);
 }
-.reset-view-control button:hover { background: var(--color-card-bg); }
-.reset-view-control button:active { background: #e3e4dc; }
+.maplibregl-ctrl-group.reset-view-control button {
+  display: block; min-height: 40px; min-width: 124px;
+  padding: 9px 13px; font-size: 12px; font-weight: 800;
+  font-family: var(--font-sans); letter-spacing: 0.01em; white-space: nowrap;
+  color: #fff !important; background-color: var(--color-accent-dark) !important;
+  background-image: none !important; border: 2px solid #fff !important;
+  border-radius: var(--radius-md); cursor: pointer;
+  transition: background-color 120ms ease, box-shadow 120ms ease;
+  box-shadow: inset 0 0 0 1px var(--color-accent-dark);
+}
+.maplibregl-ctrl-group.reset-view-control button:hover {
+  background-color: var(--color-accent) !important; box-shadow: inset 0 0 0 1px var(--color-accent);
+}
+.maplibregl-ctrl-group.reset-view-control button:focus-visible { outline: 3px solid #ffd166; outline-offset: 2px; }
+.maplibregl-ctrl-group.reset-view-control button:active { background-color: var(--color-accent-dark) !important; }
 
-/* One-line, unobtrusive hint instead of buttons — explains the cursor
+/* One-line, unobtrusive hint instead of buttons â€” explains the cursor
    gestures that replace the removed orbit/rotate/tilt buttons. */
 .camera-hint {
   position: absolute;
@@ -467,3 +513,20 @@ body { background: var(--color-bg); }
 #panel::-webkit-scrollbar-track { background: transparent; }
 #panel::-webkit-scrollbar-thumb { background: var(--color-border-strong); border-radius: 5px; }
 #panel::-webkit-scrollbar-thumb:hover { background: var(--color-text-faint); }
+
+/* Narrow screens: stack map + complete sidebar; nothing extends past an edge. */
+@media (max-width: 700px) {
+  #app { flex-direction: column; }
+  #map { flex: 0 0 42%; width: 100%; min-height: 0; }
+  #panel {
+    width: 100%; flex: 0 0 58%; min-width: 0;
+    border-left: none; border-top: 1px solid #d4cbbc;
+    padding: 12px; padding-bottom: 24px;
+  }
+  #app.panel-collapsed #map { flex-basis: 100%; }
+  #app.panel-collapsed #panel { display: none; }
+  .panel-toggle-btn { display: none; }
+  .sidebar-header { gap: 8px; }
+  .sidebar-instructions { padding: 9px 10px; }
+  .maplibregl-ctrl-group.reset-view-control { margin: 4px; }
+}
