@@ -72,7 +72,15 @@ Parts that were mine: the scope decision (picking พ.3 over the more crowded zo
 
 ## 7. About you
 
-**Who you are.** *[Aryan]*
+**Who you are.** I'm Aryan Kumar, a 2025 Mechanical Eng. graduate from IIT Bombay, and I spend most of my time building agents and workflows for automations.
+
+I started as an Actuarial Analyst at ICICI Lombard, analysing cohort loss ratios and building claim frequency and severity models in SQL, R and Power BI, which sales used to target healthier segments. I left because I wanted to build products and have ownership. After that I joined Arthum.
+
+At Arthum, an early-stage startup formalizing India's contract workforce, I was an APM. I turned client feedback into specs for tech, rebuilt user flows and wireframes, and built automations for GTM and invoice processing, plus analytics funnels to decide what to fix first, and shipped a contractor app for real-time attendance and disbursement approvals.
+
+In college I co-founded Hizen AI, a job-specific hiring assessment tool with camera proctoring. We ran a pilot with real candidates, and I owned product and design. I shut it down in final year when coursework got too heavy.
+
+On the side I build agents: a GTM outreach engine on LangGraph, an expense-tracking agent over bank emails, a self-hosted voice assistant, and an invoice-matching agent. I'm looking for a generalist role where I take projects from messy start to shipped, close to founders. Based in Bengaluru, can join immediately.
 
 **Links**
 
