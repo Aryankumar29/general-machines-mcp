@@ -13,7 +13,7 @@ Built for the General Machines "Founding Team Engineer, Generalist" assignment. 
 
 ## Stack
 
-- Vite + TypeScript, Vitest (215 engine tests).
+- Vite + TypeScript, Vitest (233 engine tests).
 - MapLibre GL JS + OpenFreeMap vector tiles — keyless basemap, real surrounding 3D buildings and roads.
 - Terra Draw for plot drawing (any polygon shape, not just rectangles).
 - clipper2-js and Turf.js for geometry operations.
@@ -22,16 +22,16 @@ Built for the General Machines "Founding Team Engineer, Generalist" assignment. 
 ## How the allowed space is computed
 
 - **Setback footprint** — per-edge variable-distance polygon inset. Front setback comes from MR55 cl.41 (road-width tiers); side/rear from cl.50 (height-dependent); MR33's flat 6 m rule overrides for highrise/extra-large buildings. One shared geometry primitive handles every inset in the engine.
-- **Height envelope** — a stepped-terrace approximation of MR55 cl.44's sky-exposure plane (height at any point is capped at 2× horizontal distance to the far edge of the nearest road). Terraces deliberately under-approximate the plane, never over-promise buildable volume.
+- **Height envelope** — a stepped-terrace approximation of MR55 cl.44's sky-exposure plane (height at any point is capped at 2× horizontal distance to the far edge of the nearest road). Terraces are designed to under-approximate the plane rather than over-promise buildable volume.
 - **Concept designs** — a podium + setback-stepped tower and a uniform setback slab. Floors are added until the FAR cap is reached by construction, so a design is never generated oversized and then rejected.
-- **Rules layer** — every number lives in one file with its exact clause citation, cross-checked against the primary-source text.
+- **Rules layer** — regulatory numbers live in one file, each with its clause citation, checked against the primary-source text.
 
 ## Run locally
 
 ```bash
 npm install
 npm run dev        # Vite dev server
-npx vitest run     # engine test suite (215 tests)
+npx vitest run     # engine test suite (233 tests)
 npx tsc --noEmit   # type check
 npm run build      # production build
 ```
