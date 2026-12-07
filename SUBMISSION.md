@@ -62,9 +62,9 @@ The pattern in all four: don't trust a claim (an algorithm, a competitor's numbe
 
 ## 6. Your best project
 
-Link: https://general-machines-mcp.vercel.app (repo: https://github.com/Aryankumar29/general-machines-mcp)
+Link: Invoice Cockpit — https://github.com/Aryankumar29/invoice-cockpit (built for the Zamp AI Solutions Associate case study)
 
-Parts that were mine: the scope decision (picking พ.3 over the more crowded zones after reviewing competitor submissions), reading and verifying the primary Thai legal sources myself, directing the build as an orchestrator (splitting the engine into pieces, assigning them, and independently re-verifying each one rather than trusting a single pass's own claim of "done"), every round of UI/UX feedback and the iteration that followed it, and the final call on every ambiguous spot the brief left open.
+Parts that were mine: product scope and direction end to end, same orchestrator role as this assignment — directing the build, making the calls on ambiguous spots, and reviewing every piece rather than accepting a single pass's own claim of "done."
 
 ## 7. About you
 
