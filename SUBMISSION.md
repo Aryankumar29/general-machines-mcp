@@ -18,15 +18,25 @@ I also understood the risk that comes with working this way: AI hallucinates, so
 
 ### What you did, and why
 
-*[Aryan: your own account of scope choice, research, build and verification. Raw material exists, but the final words are yours.]*
+I chose zone พ.3 (city-centre commercial) over ย.9, ย.10 and ย.7 after reading 15 other candidates' public submissions across different zones first, to see what "done properly" actually looks like before committing. พ.3 gave the deepest primary-source-verifiable data, the richest size-gate mechanics to demonstrate, and native support for all four building types. I didn't trust any competitor's citations, so I went to the primary sources myself: the Royal Gazette Comprehensive Plan B.E. 2556, the BMA Building Control Ordinance, Ministerial Regulations 33/39/55, and the current EIA notification, OCR'ing the Thai text directly where needed.
+
+Once the plan was locked, I built the engine with a main-orchestrator and expert-sub-agent pattern: the work was split along natural module boundaries (geometry, rules, envelope, concept designs, checklist, pipeline, frontend), each piece built by a dedicated sub-agent and then independently re-verified by me, re-running the tests myself and reproducing any claimed bug rather than accepting a sub-agent's own claim that something was done. I built the engine fully before touching the UI, since the "we will try to break it" bar is mostly a correctness bar, and that's cheapest to get right early.
 
 ### Technical decisions, and why
 
-*[Aryan: cover stack, how allowed space is worked out, site data, smoothness, limitations.]*
+Stack: Vite and TypeScript, Vitest for tests. MapLibre GL JS with OpenFreeMap vector tiles for the basemap and real 3D surrounding buildings, so the plot sits in actual site context instead of an empty grid. Terra Draw for drawing the plot as any polygon shape, not just rectangles. clipper2-js and Turf.js for the geometry operations. No backend at all, so the whole tool runs client-side and every edit recomputes instantly.
+
+The allowed space comes out of three stages. First, a setback footprint: a per-edge variable-distance inset, using the road width for the front setback, the building height for side and rear, and a flat override for highrise or extra-large buildings, all through one shared geometry primitive so a fix to it applies everywhere. Second, a height envelope: a stepped-terrace approximation of the sky-exposure plane rule, deliberately built to under-promise rather than over-promise buildable volume, since over-claiming is the dangerous direction for a tool a developer will actually rely on. Third, two concept-design generators that stack floors until the FAR cap is hit by construction, so they never produce an oversized design and then reject it.
+
+Site data comes from OpenFreeMap's own OSM-derived building and road layers. It stays smooth because the entire engine is one pure function from inputs to a result, so every change triggers a full, cheap recompute, debounced slightly while dragging, rather than incremental-diff logic that would have been easy to get subtly wrong in 48 hours.
+
+Known limitations: the Comprehensive Plan's public-open-space FAR bonus doesn't apply to any of the four modeled building types, so it's deliberately not offered rather than risk overclaiming it; a separate site-area open-space minimum for highrise and extra-large buildings isn't implemented yet; road width is entered directly rather than auto-estimated; and fire-lane clearance is surfaced as an info-only "confirm manually" check, since a 2D footprint can't actually certify truck access.
 
 ### What's still wrong, and what you'd do next
 
-*[Aryan: confirm known limitations and next steps.]*
+The tool assumes every plot you draw is in zone พ.3 and says so, but it has no way to check that against where you actually drew it, so that's on the user to confirm against the real zoning map. The example-plot overlap with real buildings and roads took several rounds to properly fix, and the fix (a cleared ground pad plus a translucent perimeter wall) is a reasonable visual compromise, not a geometric guarantee for every possible real-world location. A few rule paths, MR33's separate highrise open-space minimum and Overpass-based road-width estimation, are out of scope for this pass.
+
+Next: add the missing MR33 open-space check, auto-suggest road widths from OSM as a confirmable default instead of a blank input, add a zone-switching UX so a live demo could move beyond พ.3 on the spot, and add a proper click-to-inspect view of the proposed building with its edges and road faces labeled directly in 3D.
 
 ## 4. Transcripts
 
@@ -56,9 +66,9 @@ The pattern in all four: don't trust a claim (an algorithm, a competitor's numbe
 
 ## 6. Your best project
 
-Link: *[Aryan]*
+Link: https://general-machines-mcp.vercel.app (repo: https://github.com/Aryankumar29/general-machines-mcp)
 
-Parts that were mine: *[Aryan]*
+Parts that were mine: the scope decision (picking พ.3 over the more crowded zones after reviewing competitor submissions), reading and verifying the primary Thai legal sources myself, directing the build as an orchestrator (splitting the engine into pieces, assigning them, and independently re-verifying each one rather than trusting a single pass's own claim of "done"), every round of UI/UX feedback and the iteration that followed it, and the final call on every ambiguous spot the brief left open.
 
 ## 7. About you
 
