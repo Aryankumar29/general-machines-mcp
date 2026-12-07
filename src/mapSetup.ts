@@ -691,8 +691,15 @@ const SITE_CLEAR_BUFFER_M = 4;
 /** Exported so resultRenderer.ts's open-space-ring layer can sit its base
  * exactly on top of this pad's surface instead of guessing a matching value. */
 export const SITE_PAD_HEIGHT_M = 0.35;
-const SITE_PAD_COLOR = "#1f1a16"; // near-black warm charcoal — "cleared site", not landscaped yet
-const SITE_BOUNDARY_COLOR = "#c1542c"; // same rust accent the drawing tool itself uses
+// Feedback (2026-12-07): the pad's original near-black (#1f1a16) and the
+// boundary's orange/rust (matching the app's own UI accent) read as two
+// unrelated colors once the drawn plot overall moved to a deliberate violet
+// scheme (see ./plotPalette.ts, shared with drawing.ts's Terra Draw styling).
+// Pad uses the palette's dark shade (recedes as "ground"), boundary uses the
+// given mid-tone (the primary line, same color the drawing tool itself now
+// uses while drawing/selected).
+const SITE_PAD_COLOR = PLOT_VIOLET_DARK;
+const SITE_BOUNDARY_COLOR = PLOT_VIOLET;
 const SITE_PAD_SOURCE = "site-pad-source";
 const SITE_PAD_LAYER = "site-pad-layer";
 const SITE_BOUNDARY_SOURCE = "site-boundary-source";
