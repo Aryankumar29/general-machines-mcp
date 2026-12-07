@@ -12,7 +12,9 @@ https://github.com/Aryankumar29/general-machines-mcp
 
 ### What you understood
 
-*[Aryan: write this in your own words. Cover the Bangkok plot, roads and building type; พ.3 rules; legal envelope; two concepts with clause-cited pass/fail; real site; live updating; accuracy; ambiguous calls.]*
+I understood this as a modeling and rendering problem as much as a legal one: turning Bangkok's zoning rules into an actual 3D city model, with enough architecture understanding to make the massing believable, built by using Claude on a domain I had zero background in, and by wiring together several existing tools, MCPs and libraries carefully rather than writing everything from scratch. The brief itself maps directly to that: a real plot, its road frontage and a building type in; the applicable พ.3 rules, the legal buildable envelope, and two clause-cited pass/fail concept designs out, sited among the real surrounding buildings, updating live as any input changes.
+
+I also understood the risk that comes with working this way: AI hallucinates, so nothing gets trusted on the first pass. You keep prompting, testing, and comparing against the real source until the output actually matches what you asked for, and only then decide if it's something you'd put in front of a client. A tool like this only matters if someone who knows nothing about Thai building law can actually use it, so the UX had to carry as much weight as the engine. None of that starts with code: I couldn't touch the build until I'd actually understood the assignment's intricacies, because delivering something unexpected is worse than delivering something smaller but correct, and every ambiguous call the brief left open had to be made deliberately and written down, not guessed past. I tried to stay harsh on my own output throughout, since going easy on it is how you end up with something that isn't actually useful.
 
 ### What you did, and why
 
