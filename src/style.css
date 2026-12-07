@@ -60,8 +60,8 @@ body { background: var(--color-bg); }
   order: 0;
   overflow-y: auto;
   overflow-x: hidden;
-  background: #f6f1e8;
-  border-right: 1px solid #d4cbbc;
+  background: #eaf7f1;
+  border-right: 1px solid #a8d8c7;
   padding: 14px 14px 28px;
   font-family: "Newsreader", Georgia, serif;
   font-size: 14px;
@@ -85,16 +85,17 @@ body { background: var(--color-bg); }
   width: 0; flex-basis: 0; padding: 0; overflow: hidden; border-right-color: transparent;
 }
 .panel-toggle-btn {
-  position: fixed; top: 50%; left: 384px; right: auto; z-index: 6;
-  transform: translate(-50%, -50%);
-  width: 28px; height: 56px; border-radius: var(--radius-sm);
-  border: 1px solid var(--color-border-strong); background: var(--color-panel-bg);
-  color: var(--color-text-muted); cursor: pointer; font-size: 13px;
+  position: fixed; top: 12px; left: 12px; right: auto; z-index: 6;
+  transform: none;
+  width: 38px; height: 38px; border-radius: var(--radius-md);
+  border: 1px solid #8fcbb9; background: #d9f2e9;
+  color: #0f5f4c; cursor: pointer; font-size: 17px; line-height: 1;
   box-shadow: var(--shadow-card);
-  transition: right 180ms ease;
+  transition: background-color 120ms ease, color 120ms ease, box-shadow 120ms ease;
 }
-#app.panel-collapsed .panel-toggle-btn { left: 14px; right: auto; }
-.panel-toggle-btn:hover { color: var(--color-text); }
+#app.panel-collapsed .panel-toggle-btn { left: 12px; right: auto; }
+.panel-toggle-btn:hover { color: #083f34; background: #c2eadb; }
+.panel-toggle-btn:focus-visible { outline: 3px solid #ffd166; outline-offset: 2px; }
 
 #panel h1 {
   font-size: 17px;
@@ -162,8 +163,8 @@ body { background: var(--color-bg); }
 
 .show-areas-top {
   display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  margin: 0 0 12px; padding: 9px 10px;
-  background: #fffaf2; border: 1px solid #e1d6c5; border-radius: var(--radius-md);
+  margin: 44px 0 12px; padding: 9px 10px;
+  background: #f2fcf8; border: 1px solid #b9e2d4; border-radius: var(--radius-md);
 }
 .show-areas-top label { font-size: 12px; font-weight: 750; color: var(--color-text); }
 .show-areas-top select {
@@ -176,7 +177,7 @@ body { background: var(--color-bg); }
 .sidebar-header {
   display: flex; align-items: flex-start; justify-content: space-between;
   gap: 10px; margin: 0 0 12px; padding: 0 0 12px;
-  border-bottom: 1px solid #d8cfbf;
+  border-bottom: 1px solid #b9dfd2;
 }
 .sidebar-title { min-width: 0; }
 .sidebar-header h1 { margin-bottom: 3px; }
@@ -185,14 +186,14 @@ body { background: var(--color-bg); }
   flex: 0 0 auto; position: static; z-index: auto;
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   min-height: 38px; width: auto; height: auto; padding: 8px 10px;
-  border: 1px solid var(--color-accent-dark); border-radius: var(--radius-md);
-  background: var(--color-accent); color: #fff;
+  border: 1px solid #0f5f4c; border-radius: var(--radius-md);
+  background: #0f766e; color: #fff;
   font-family: inherit; font-size: 12px; line-height: 1.1; font-weight: 750;
   cursor: pointer; box-shadow: var(--shadow-card); transform: none;
   transition: background-color 120ms ease;
 }
 .fab-new-plot span[aria-hidden="true"] { font-size: 17px; line-height: 0.8; }
-.fab-new-plot:hover { background: var(--color-accent-dark); color: #fff; transform: none; }
+.fab-new-plot:hover { background: #0b5c55; color: #fff; transform: none; }
 .fab-new-plot:active { transform: scale(0.98); }
 
 .sidebar-instructions {
@@ -528,7 +529,7 @@ body { background: var(--color-bg); }
 /* Scrollbar: keep it unobtrusive but visible, matches the panel's neutral tone */
 #panel::-webkit-scrollbar { width: 10px; }
 #panel::-webkit-scrollbar-track { background: transparent; }
-#panel::-webkit-scrollbar-thumb { background: var(--color-border-strong); border-radius: 5px; }
+#panel::-webkit-scrollbar-thumb { background: #9fcbbd; border-radius: 5px; }
 #panel::-webkit-scrollbar-thumb:hover { background: var(--color-text-faint); }
 
 /* Narrow screens: stack map + complete sidebar; nothing extends past an edge. */
@@ -537,7 +538,7 @@ body { background: var(--color-bg); }
   #map { flex: 0 0 42%; width: 100%; min-height: 0; }
   #panel {
     width: 100%; flex: 0 0 58%; min-width: 0;
-    border-left: none; border-right: none; border-top: 1px solid #d4cbbc;
+    border-left: none; border-right: none; border-top: 1px solid #a8d8c7;
     padding: 12px; padding-bottom: 24px;
   }
   #app.panel-collapsed #map { flex-basis: 100%; }
